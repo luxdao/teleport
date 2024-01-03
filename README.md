@@ -102,6 +102,3 @@ npm run node
 ```
 
 The [Teleport App](https://github.com/luxdefi/teleport-app) can be used to interact with this MPC network.
-
-## License
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
