@@ -1,222 +1,384 @@
-/**
- *Submitted for verification at basescan.org on 2024-03-20
- */
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-import "./ERC20B.sol";
-import "@openzeppelin/contracts/utils/Strings.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/utils/Pausable.sol";
+import "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import "./IBridgeToken.sol";
 
-/* __                      ____    ______  __  __
-/\ \                    /\  _`\ /\__  _\/\ \/\ \
-\ \ \      __  __  __  _\ \ \L\_\/_/\ \/\ \ \_\ \
- \ \ \  __/\ \/\ \/\ \/'\\ \  _\L  \ \ \ \ \  _  \
-  \ \ \L\ \ \ \_\ \/>  </ \ \ \L\ \ \ \ \ \ \ \ \ \
-   \ \____/\ \____//\_/\_\ \ \____/  \ \_\ \ \_\ \_\
-    \/___/  \/___/ \//\/_/  \/___/    \/_/  \/_/\/_/
-*/
+/**
+ * @title Bridge
+ * @notice Secure cross-chain bridge using EIP-712 typed signatures and MPC oracles
+ * @dev Implements proper replay protection, token whitelisting, and role separation
+ */
+contract Bridge is AccessControl, ReentrancyGuard, Pausable, EIP712 {
+    using ECDSA for bytes32;
+    using SafeERC20 for IERC20;
 
-contract Bridge is Ownable, AccessControl {
+    // ============ Roles ============
+    bytes32 public constant ADMIN_ROLE = keccak256("ADMIN_ROLE");
+    bytes32 public constant ORACLE_ROLE = keccak256("ORACLE_ROLE");
+    bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
 
-    uint256 internal fee = 0; //zero default
-    uint256 public feeRate = 10 * (uint256(10) ** 15); // Fee rate 1%
-    address internal payoutAddr;
+    // ============ EIP-712 Type Hash ============
+    bytes32 public constant CLAIM_TYPEHASH = keccak256(
+        "Claim(bytes32 burnTxHash,uint256 logIndex,address token,uint256 amount,uint256 toChainId,address recipient,bool vault,uint256 nonce,uint256 deadline)"
+    );
 
-    /* Events */
-    event BridgeBurned(address caller, uint256 amt);
-    event SigMappingAdded(bytes _key);
-    event NewMPCOracleSet(address MPCOracle);
-    event BridgeMinted(address recipient, address token, uint256 amt);
-    event AdminGranted(address to);
-    event AdminRevoked(address to);
+    // ============ Constants ============
+    uint256 public constant MAX_FEE_RATE = 1e17; // 10% max fee
+    uint256 public constant FEE_DENOMINATOR = 1e18;
 
+    // ============ State ============
+    uint256 public feeRate;
+    address public feeRecipient;
+    uint256 public burnNonce;
 
-    constructor() Ownable(msg.sender) {
-        grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
+    // Replay protection: claimId => used
+    mapping(bytes32 => bool) public usedClaims;
+
+    // Token whitelist: token => allowed
+    mapping(address => bool) public allowedTokens;
+
+    // Oracle active status
+    mapping(address => bool) public oracleActive;
+
+    // ============ Structs ============
+    struct BurnData {
+        address token;
+        address sender;
+        uint256 amount;
+        uint256 toChainId;
+        address recipient;
+        bool vault;
+        uint256 nonce;
     }
 
-    /*
-     * dev Sets admins
+    struct ClaimData {
+        bytes32 burnTxHash;
+        uint256 logIndex;
+        address token;
+        uint256 amount;
+        uint256 toChainId;
+        address recipient;
+        bool vault;
+        uint256 nonce;
+        uint256 deadline;
+    }
+
+    // ============ Events ============
+    event BridgeBurned(
+        bytes32 indexed burnId,
+        address indexed token,
+        address indexed sender,
+        uint256 amount,
+        uint256 toChainId,
+        address recipient,
+        bool vault,
+        uint256 nonce
+    );
+
+    event BridgeMinted(
+        bytes32 indexed claimId,
+        address indexed token,
+        address indexed recipient,
+        uint256 amount,
+        uint256 fee
+    );
+
+    event TokenAllowlistUpdated(address indexed token, bool allowed);
+    event OracleUpdated(address indexed oracle, bool active);
+    event FeeConfigUpdated(address indexed recipient, uint256 rate);
+    event EmergencyWithdraw(address indexed token, address indexed to, uint256 amount);
+
+    // ============ Errors ============
+    error TokenNotAllowed(address token);
+    error InvalidAmount();
+    error InvalidRecipient();
+    error InvalidChainId();
+    error InvalidSignature();
+    error InvalidOracle();
+    error ClaimAlreadyUsed(bytes32 claimId);
+    error ClaimExpired();
+    error InvalidFeeRate();
+    error InvalidFeeRecipient();
+    error InsufficientBalance();
+    error TransferFailed();
+
+    // ============ Constructor ============
+    constructor(
+        string memory name,
+        string memory version,
+        address admin,
+        address _feeRecipient,
+        uint256 _feeRate
+    ) EIP712(name, version) {
+        if (admin == address(0)) revert InvalidRecipient();
+        if (_feeRecipient == address(0)) revert InvalidFeeRecipient();
+        if (_feeRate > MAX_FEE_RATE) revert InvalidFeeRate();
+
+        _grantRole(DEFAULT_ADMIN_ROLE, admin);
+        _grantRole(ADMIN_ROLE, admin);
+        _grantRole(PAUSER_ROLE, admin);
+
+        feeRecipient = _feeRecipient;
+        feeRate = _feeRate;
+
+        emit FeeConfigUpdated(_feeRecipient, _feeRate);
+    }
+
+    // ============ External Functions ============
+
+    /**
+     * @notice Burns tokens for cross-chain transfer with committed destination
+     * @param token Token address to burn
+     * @param amount Amount to burn
+     * @param toChainId Destination chain ID
+     * @param recipient Recipient address on destination chain
+     * @param vault Whether to vault (lock) or burn tokens
      */
-    modifier onlyAdmin() {
-        require(hasRole(DEFAULT_ADMIN_ROLE, msg.sender), "Ownable");
-        _;
-    }
+    function bridgeBurn(
+        address token,
+        uint256 amount,
+        uint256 toChainId,
+        address recipient,
+        bool vault
+    ) external nonReentrant whenNotPaused returns (bytes32 burnId) {
+        if (!allowedTokens[token]) revert TokenNotAllowed(token);
+        if (amount == 0) revert InvalidAmount();
+        if (recipient == address(0)) revert InvalidRecipient();
+        if (toChainId == 0 || toChainId == block.chainid) revert InvalidChainId();
 
-    function grantAdmin(address to) public onlyAdmin {
-        grantRole(DEFAULT_ADMIN_ROLE, to);
-        emit AdminGranted(to);
-    }
+        // Increment nonce
+        uint256 currentNonce = burnNonce++;
 
-    function revokeAdmin(address to) public onlyAdmin {
-        require(hasRole(DEFAULT_ADMIN_ROLE, to), "Ownable");
-        revokeRole(DEFAULT_ADMIN_ROLE, to);
-        emit AdminRevoked(to);
-    }
+        // Calculate burnId for canonical reference
+        burnId = keccak256(abi.encode(
+            block.chainid,
+            address(this),
+            token,
+            msg.sender,
+            amount,
+            toChainId,
+            recipient,
+            vault,
+            currentNonce
+        ));
 
-    /*
-     * dev Set fee payout addresses and fee - set at contract launch - in wei
-     */
-    function setPayoutAddress(address addr, uint256 feeR) public onlyAdmin{
-        payoutAddr = addr;
-        feeRate = feeR;
-    }
-
-    /*
-     * dev: Mappings
-     */
-    struct MPCOracleAddrInfo{
-        bool exists;
-    }
-
-    /*
-     * dev: Map MPCOracle address at blockHeight
-     */
-    mapping(address => MPCOracleAddrInfo) internal MPCOracleAddrMap;
-
-    function addMPCMapping(address _key) internal {
-        MPCOracleAddrMap[_key].exists = true;
-    }
-
-    /*
-     * dev: Used to set a new MPC address at block height - only MPC signers can update
-     */
-    function setMPCOracle (address MPCO) public onlyAdmin {
-        addMPCMapping(MPCO); // store in mapping.
-        emit NewMPCOracleSet(MPCO);
-    }
-
-    function getMPCMapDataTx(address _key) public view returns (bool){
-        return MPCOracleAddrMap[_key].exists;
-    }
-
-    /*
-     * dev: Struct for mapping transaction history
-     */
-    struct TransactionInfo{
-        string txid;
-        bool exists;
-        //bool isStealth;
-    }
-
-    mapping(bytes => TransactionInfo) internal transactionMap;
-
-    function addMappingStealth(bytes memory _key) internal {
-        require(!transactionMap[_key].exists);
-        transactionMap[_key].exists = true;
-        emit SigMappingAdded(_key);
-    }
-
-    function keyExistsTx(bytes memory _key) public view returns (bool){
-        return transactionMap[_key].exists;
-    }
-
-
-    /*
-     * dev: Burns the msg.senders coins
-     */
-    function bridgeBurn(uint256 amount, address tokenAddr) public {
-        VarStruct memory varStruct;
-        varStruct.token = ERC20B(tokenAddr);
-        require((varStruct.token.balanceOf(msg.sender) > 0), "ZeroBal");
-        varStruct.token.bridgeBurn(msg.sender, amount);
-        emit BridgeBurned(msg.sender, amount);
-    }
-
-    /*
-     * dev Concat data to sign
-     */
-    function append(string memory amt, string memory toTargetAddrStr, string memory txid, string memory tokenAddrStrHash, string memory chainIdStr, string memory vault) internal pure returns (string memory) {
-        return string(abi.encodePacked(amt, toTargetAddrStr, txid, tokenAddrStrHash, chainIdStr, vault));
-    }
-
-
-
-    struct VarStruct {
-        bytes32 tokenAddrHash;
-        string amtStr;
-        bytes32 toTargetAddrStrHash;
-        bytes32 toChainIdHash;
-        address toTargetAddr;
-        ERC20B token;
-    }
-
-
-    /*
-     * dev Sig is specific to recipient target address, hashed txid, amount, block height, target token and target chain
-     * Sig can only be claimed once.
-     */
-    function bridgeMintStealth(uint256 amt, string memory hashedId, address toTargetAddrStr, bytes memory signedTXInfo, address tokenAddrStr, string memory chainId, string memory vault) public returns (address) {
-
-        VarStruct memory varStruct;
-
-        varStruct.tokenAddrHash = keccak256(abi.encodePacked(tokenAddrStr));
-        varStruct.token = ERC20B(tokenAddrStr);
-        varStruct.toTargetAddr = toTargetAddrStr;
-        varStruct.toTargetAddrStrHash = keccak256(abi.encodePacked(toTargetAddrStr));
-        varStruct.amtStr = Strings.toString(amt);
-        varStruct.toChainIdHash = keccak256(abi.encodePacked(chainId));
-
-        // Concat msg
-        string memory msg1 = append(varStruct.amtStr, Strings.toHexString(uint256(varStruct.toTargetAddrStrHash), 32), hashedId, Strings.toHexString(uint256(varStruct.tokenAddrHash), 32), Strings.toHexString(uint256(varStruct.toChainIdHash), 32), vault);
-
-        // Check signedTXInfo doesn't already exist
-        require(!transactionMap[signedTXInfo].exists, "DupeTX");
-
-        address signer = recoverSigner(prefixed(keccak256(abi.encodePacked(msg1))), signedTXInfo);
-
-        // Check signer is MPCOracle and corresponds to the correct ERC20 B
-       require((MPCOracleAddrMap[signer].exists), 'BadSig');
-
-        //If correct signer, then payout
-        fee = amt * feeRate / 10 ** 18;
-        amt -= fee; //remove fees
-
-        varStruct.token.bridgeMint(payoutAddr, fee);
-        varStruct.token.bridgeMint(varStruct.toTargetAddr, amt);
-
-        //add new txid Mapping
-        addMappingStealth(signedTXInfo);
-
-        emit BridgeMinted(varStruct.toTargetAddr, tokenAddrStr, amt);
-
-        return signer;
-    }
-
-
-    function splitSignature(bytes memory sig) internal pure returns (uint8, bytes32, bytes32)
-    {
-        require(sig.length == 65);
-        bytes32 r;
-        bytes32 s;
-        uint8 v;
-
-        assembly {
-            // first 32 bytes, after the length prefix
-            r := mload(add(sig, 32))
-            // second 32 bytes
-            s := mload(add(sig, 64))
-            // final byte (first byte of the next 32 bytes)
-            v := byte(0, mload(add(sig, 96)))
+        // Burn or transfer tokens
+        IBridgeToken bridgeToken = IBridgeToken(token);
+        if (vault) {
+            // Transfer to this contract for vaulting
+            IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
+        } else {
+            // Burn tokens
+            bridgeToken.bridgeBurn(msg.sender, amount);
         }
 
-        return (v, r, s);
+        emit BridgeBurned(
+            burnId,
+            token,
+            msg.sender,
+            amount,
+            toChainId,
+            recipient,
+            vault,
+            currentNonce
+        );
     }
 
-    function recoverSigner(bytes32 message, bytes memory sig) internal pure returns (address)
-    {
-        uint8 v;
-        bytes32 r;
-        bytes32 s;
-        (v, r, s) = splitSignature(sig);
-        return ecrecover(message, v, r, s);
-    }
-
-    /*
-     * dev: Builds a prefixed hash to mimic the behavior of eth_sign.
+    /**
+     * @notice Mints tokens based on verified burn on source chain
+     * @param claim Claim data from source chain burn
+     * @param signature MPC oracle signature
      */
-    function prefixed(bytes32 hash) internal pure returns (bytes32) {
-        return keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", hash));
+    function bridgeMint(
+        ClaimData calldata claim,
+        bytes calldata signature
+    ) external nonReentrant whenNotPaused returns (bytes32 claimId) {
+        // Validate deadline
+        if (block.timestamp > claim.deadline) revert ClaimExpired();
+
+        // Validate token
+        if (!allowedTokens[claim.token]) revert TokenNotAllowed(claim.token);
+
+        // Validate amounts
+        if (claim.amount == 0) revert InvalidAmount();
+        if (claim.recipient == address(0)) revert InvalidRecipient();
+
+        // Calculate claimId for replay protection
+        claimId = keccak256(abi.encode(
+            claim.burnTxHash,
+            claim.logIndex,
+            claim.token,
+            claim.amount,
+            claim.toChainId,
+            claim.recipient,
+            claim.vault,
+            claim.nonce,
+            claim.deadline
+        ));
+
+        // Check replay protection
+        if (usedClaims[claimId]) revert ClaimAlreadyUsed(claimId);
+
+        // Verify EIP-712 signature
+        bytes32 structHash = keccak256(abi.encode(
+            CLAIM_TYPEHASH,
+            claim.burnTxHash,
+            claim.logIndex,
+            claim.token,
+            claim.amount,
+            claim.toChainId,
+            claim.recipient,
+            claim.vault,
+            claim.nonce,
+            claim.deadline
+        ));
+
+        bytes32 digest = _hashTypedDataV4(structHash);
+        address signer = ECDSA.recover(digest, signature);
+
+        // Verify signer is active oracle
+        if (!oracleActive[signer]) revert InvalidOracle();
+
+        // Mark claim as used
+        usedClaims[claimId] = true;
+
+        // Calculate fee
+        uint256 fee = (claim.amount * feeRate) / FEE_DENOMINATOR;
+        uint256 amountAfterFee = claim.amount - fee;
+
+        // Mint or release tokens
+        IBridgeToken bridgeToken = IBridgeToken(claim.token);
+        if (claim.vault) {
+            // Release from vault
+            if (fee > 0) {
+                IERC20(claim.token).safeTransfer(feeRecipient, fee);
+            }
+            IERC20(claim.token).safeTransfer(claim.recipient, amountAfterFee);
+        } else {
+            // Mint tokens
+            if (fee > 0) {
+                bridgeToken.bridgeMint(feeRecipient, fee);
+            }
+            bridgeToken.bridgeMint(claim.recipient, amountAfterFee);
+        }
+
+        emit BridgeMinted(claimId, claim.token, claim.recipient, amountAfterFee, fee);
     }
 
+    // ============ View Functions ============
+
+    /**
+     * @notice Get the EIP-712 domain separator
+     */
+    function domainSeparator() external view returns (bytes32) {
+        return _domainSeparatorV4();
+    }
+
+    /**
+     * @notice Calculate claimId for a given claim
+     */
+    function calculateClaimId(ClaimData calldata claim) external pure returns (bytes32) {
+        return keccak256(abi.encode(
+            claim.burnTxHash,
+            claim.logIndex,
+            claim.token,
+            claim.amount,
+            claim.toChainId,
+            claim.recipient,
+            claim.vault,
+            claim.nonce,
+            claim.deadline
+        ));
+    }
+
+    /**
+     * @notice Get the digest to sign for a claim
+     */
+    function getClaimDigest(ClaimData calldata claim) external view returns (bytes32) {
+        bytes32 structHash = keccak256(abi.encode(
+            CLAIM_TYPEHASH,
+            claim.burnTxHash,
+            claim.logIndex,
+            claim.token,
+            claim.amount,
+            claim.toChainId,
+            claim.recipient,
+            claim.vault,
+            claim.nonce,
+            claim.deadline
+        ));
+        return _hashTypedDataV4(structHash);
+    }
+
+    // ============ Admin Functions ============
+
+    /**
+     * @notice Update token allowlist
+     */
+    function setTokenAllowed(address token, bool allowed) external onlyRole(ADMIN_ROLE) {
+        allowedTokens[token] = allowed;
+        emit TokenAllowlistUpdated(token, allowed);
+    }
+
+    /**
+     * @notice Add or update oracle
+     */
+    function setOracle(address oracle, bool active) external onlyRole(ADMIN_ROLE) {
+        if (oracle == address(0)) revert InvalidOracle();
+        
+        if (active) {
+            _grantRole(ORACLE_ROLE, oracle);
+        } else {
+            _revokeRole(ORACLE_ROLE, oracle);
+        }
+        
+        oracleActive[oracle] = active;
+        emit OracleUpdated(oracle, active);
+    }
+
+    /**
+     * @notice Update fee configuration
+     */
+    function setFeeConfig(address _feeRecipient, uint256 _feeRate) external onlyRole(ADMIN_ROLE) {
+        if (_feeRecipient == address(0)) revert InvalidFeeRecipient();
+        if (_feeRate > MAX_FEE_RATE) revert InvalidFeeRate();
+
+        feeRecipient = _feeRecipient;
+        feeRate = _feeRate;
+
+        emit FeeConfigUpdated(_feeRecipient, _feeRate);
+    }
+
+    /**
+     * @notice Pause the bridge
+     */
+    function pause() external onlyRole(PAUSER_ROLE) {
+        _pause();
+    }
+
+    /**
+     * @notice Unpause the bridge
+     */
+    function unpause() external onlyRole(PAUSER_ROLE) {
+        _unpause();
+    }
+
+    /**
+     * @notice Emergency withdraw stuck tokens (admin only)
+     */
+    function emergencyWithdraw(
+        address token,
+        address to,
+        uint256 amount
+    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (to == address(0)) revert InvalidRecipient();
+        IERC20(token).safeTransfer(to, amount);
+        emit EmergencyWithdraw(token, to, amount);
+    }
 }
