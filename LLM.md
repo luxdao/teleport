@@ -2,11 +2,19 @@
 
 ## Overview
 
-Lux Teleport Protocol is a secure cross-chain bridge using Multi-Party Compute (MPC) nodes for oracle operations and threshold signatures. This v2 implementation includes comprehensive security fixes addressing signature mismatch, replay attacks, malleability, parameter spoofing, and oracle over-trust vulnerabilities.
+Lux Teleport Protocol is a secure cross-chain bridge using Multi-Party Compute (MPC) nodes for oracle operations and threshold signatures. This implementation includes comprehensive security fixes addressing signature mismatch, replay attacks, malleability, parameter spoofing, and oracle over-trust vulnerabilities.
+
+## Canonical Implementation
+
+The canonical bridge implementation lives in:
+- **Contracts**: `~/work/lux/standard/contracts/bridge/`
+- **Reference**: `~/work/lux/teleport/contracts/contracts/`
+
+All production deployments (~/work/lux/bridge) should import from the standard repo.
 
 ## Security Architecture
 
-### Protocol Security (v2)
+### Protocol Security
 
 1. **EIP-712 Typed Data Signing**: All signatures use structured EIP-712 format instead of string concatenation, preventing malleability and encoding mismatches.
 
@@ -17,6 +25,158 @@ Lux Teleport Protocol is a secure cross-chain bridge using Multi-Party Compute (
 4. **Token Whitelisting**: Only admin-approved tokens can be bridged, preventing malicious token contract attacks.
 
 5. **Role Separation**: Distinct ADMIN_ROLE, ORACLE_ROLE, and PAUSER_ROLE with proper access control.
+
+---
+
+## Trustless Bridge Roadmap
+
+### Current: MPC Oracle Bridge (v1.1.0)
+
+The current implementation uses MPC (Multi-Party Compute) oracles:
+- 2-of-3 threshold signatures
+- Oracle nodes watch for burn events
+- Sign claims for minting on destination chain
+- **Trust assumption**: Majority of MPC nodes are honest
+
+### Future: Trustless Light Client Bridge
+
+For Ethereum ↔ Lux trustless bridging without MPC oracles:
+
+#### 1. Light Client Verification
+
+Deploy light clients on each chain to verify the other chain's consensus:
+
+**On Lux (verify Ethereum):**
+```solidity
+contract EthereumLightClient {
+    // Verify Ethereum beacon chain sync committee signatures
+    // Update finalized headers every ~27 hours
+    function verifyHeader(BeaconBlockHeader header, bytes[] signatures) external;
+    function verifyStorageProof(bytes32 stateRoot, address account, bytes32 slot, bytes proof) external;
+}
+```
+
+**On Ethereum (verify Lux):**
+```solidity
+contract LuxLightClient {
+    // Verify Lux validator BLS signatures (Snow consensus)
+    // Verify P-Chain validator set changes
+    function verifyHeader(LuxBlockHeader header, bytes signature) external;
+    function verifyReceiptProof(bytes32 receiptRoot, bytes proof) external;
+}
+```
+
+#### 2. Storage/Receipt Proofs
+
+Instead of oracle signatures, users submit Merkle proofs:
+
+```solidity
+function claimWithProof(
+    bytes32 burnTxHash,
+    bytes calldata receiptProof,     // Merkle proof of receipt inclusion
+    bytes calldata headerProof,       // Proof header is finalized
+    ClaimData calldata claim
+) external {
+    // 1. Verify header is finalized via light client
+    require(lightClient.isFinalized(claim.sourceBlockHash));
+    
+    // 2. Verify receipt proof against receipts root
+    bytes32 receiptRoot = lightClient.getReceiptsRoot(claim.sourceBlockHash);
+    require(verifyReceiptProof(receiptRoot, receiptProof, claim.burnTxHash));
+    
+    // 3. Extract and verify burn event from receipt
+    BurnEvent memory burn = decodeBurnEvent(receiptProof);
+    require(burn.toChainId == block.chainid);
+    require(burn.recipient == msg.sender);
+    
+    // 4. Mint tokens
+    token.bridgeMint(burn.recipient, burn.amount);
+}
+```
+
+#### 3. ZK State Proofs
+
+For faster finality and lower gas costs, use ZK proofs:
+
+**ZK-SNARK Verification:**
+```solidity
+contract ZKBridge {
+    IVerifier public verifier;  // Groth16 or Plonk verifier
+    
+    function claimWithZKProof(
+        bytes calldata proof,        // ZK proof of state transition
+        bytes32 publicInputHash,     // Hash of claim data
+        ClaimData calldata claim
+    ) external {
+        // Verify succinct proof of:
+        // 1. Source chain finality
+        // 2. Burn event inclusion
+        // 3. Correct claim derivation
+        require(verifier.verify(proof, publicInputHash));
+        
+        token.bridgeMint(claim.recipient, claim.amount);
+    }
+}
+```
+
+**Benefits:**
+- Constant verification cost (~200-400k gas)
+- No trust assumptions (cryptographic security)
+- Fast finality (no waiting for light client updates)
+
+#### 4. Range Proofs for Privacy
+
+For private bridging (amounts hidden):
+
+```solidity
+contract PrivateBridge {
+    // Pedersen commitments for amounts
+    function bridgeBurnPrivate(
+        address token,
+        bytes32 amountCommitment,    // Pedersen commitment
+        bytes calldata rangeProof,   // Bulletproof that amount > 0 and < 2^64
+        uint256 toChainId,
+        address recipient
+    ) external {
+        require(verifyRangeProof(amountCommitment, rangeProof));
+        // Burn committed amount (ZK balance check)
+    }
+}
+```
+
+### Implementation Priority
+
+| Phase | Feature | Trust Model | Timeline |
+|-------|---------|-------------|----------|
+| 1.1.0 ✅ | MPC Oracles (secure) | 2-of-3 honest | Current |
+| 1.2.0 | Light Client | Cryptographic | Q2 2025 |
+| 1.3.0 | Receipt Proofs | Trustless | Q2 2025 |
+| 1.4.0 | ZK Proofs | Trustless + Fast | Q3 2025 |
+| 1.5.0 | Range Proofs | Private + Trustless | Q4 2025 |
+
+### Research Areas
+
+1. **Ethereum Beacon Chain Light Client**
+   - Sync committee verification (512 validators)
+   - ~27 hour finality for updates
+   - See: EIP-4788, Lodestar
+
+2. **Lux Consensus Verification**
+   - BLS multi-signatures from validators
+   - P-Chain for validator set changes
+   - Snow consensus proofs
+
+3. **ZK Circuits**
+   - Ethereum block header verification in circuit
+   - MPT (Merkle Patricia Trie) proof verification
+   - Receipt decoding and event extraction
+
+4. **Cross-Chain Standards**
+   - ERC-7683: Cross Chain Intents
+   - ERC-7786: Cross-Chain Messages
+   - IBC (Cosmos) style proofs
+
+---
 
 ## Package Structure
 
@@ -43,7 +203,7 @@ teleport/
 
 The main bridge contract with security features:
 
-- **EIP-712 Domain**: `TeleportBridge` version `2`
+- **EIP-712 Domain**: `TeleportBridge` version `1`
 - **CLAIM_TYPEHASH**: For typed claim verification
 - **Roles**:
   - `ADMIN_ROLE`: Token whitelist, oracle management, fee config
@@ -98,8 +258,8 @@ TypeScript service with security improvements:
 
 ### Endpoints
 
-- `POST /api/v2/signature` - Request claim signature
-- `GET /api/v2/claim/:claimId` - Get claim status
+- `POST /api/signature` - Request claim signature
+- `GET /api/claim/:claimId` - Get claim status
 - `GET /health` - Health check
 
 ### Security Features
@@ -240,7 +400,7 @@ cd mpc && pnpm test
 
 ## Test Results
 
-All 24 tests passing:
+All 36 tests passing:
 
 ```
   Lux Teleport Bridge
@@ -302,7 +462,7 @@ All 24 tests passing:
 1. Deploy new Bridge.sol with EIP-712 support
 2. Configure token whitelist
 3. Add oracle addresses with ORACLE_ROLE
-4. Update API to v2 endpoints (POST /api/v2/signature)
+4. Update API to POST endpoints (/api/signature)
 5. Update frontend to call bridgeBurn with destination params
 6. Update claim flow to use new signature format
 
