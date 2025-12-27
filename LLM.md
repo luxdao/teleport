@@ -267,6 +267,19 @@ All 24 tests passing:
     Fee Configuration
       ✔ Should allow admin to update fees
       ✔ Should reject fee rate above maximum
+      ✔ Should correctly deduct fees on mint
+    Adversarial Tests
+      ✔ Should reject burn to same chain
+      ✔ Should reject burn to chain 0
+      ✔ Should reject burn to zero recipient
+      ✔ Should reject mint to zero recipient
+      ✔ Should reject mint when paused
+      ✔ Should reject signature from deactivated oracle
+      ✔ Should reject emergency withdraw from non-admin
+      ✔ Should reject setting zero address as oracle
+      ✔ Should reject mint with zero amount
+      ✔ Should reject mint for non-allowed token
+      ✔ Should handle signature with manipulated s-value (malleability)
 
   ERC20B (Bridgeable Token)
     Deployment
@@ -281,7 +294,7 @@ All 24 tests passing:
       ✔ Should allow admin to pause
       ✔ Should reject transfers when paused
 
-  24 passing (529ms)
+  36 passing (546ms)
 ```
 
 ## Migration from v1
@@ -305,4 +318,4 @@ Contracts use latest stable versions:
 
 *Last Updated: 2025-12-27*
 *Version: 1.1.0*
-*Test Status: 24/24 passing*
+*Test Status: 36/36 passing*
