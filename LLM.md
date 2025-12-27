@@ -466,6 +466,69 @@ All 36 tests passing:
 5. Update frontend to call bridgeBurn with destination params
 6. Update claim flow to use new signature format
 
+## EVM Precompiles for ZK Operations
+
+### BN254/alt_bn128 (EIP-1108) - Ready ✅
+
+Essential for Groth16 SNARK verification. Lux EVM chains have these active from genesis:
+
+| Address | Precompile | Gas (EIP-1108) | Status |
+|---------|-----------|----------------|--------|
+| 0x06 | ECADD | 150 | Active |
+| 0x07 | ECMUL | 6,000 | Active |
+| 0x08 | ECPAIRING | 45,000 + 34,000/pair | Active |
+
+**Verification:**
+- `github.com/luxfi/geth/core/vm/contracts.go` contains full implementation
+- `params.Bn256AddGasIstanbul = 150` (EIP-1108 repricing)
+- Fork config: `berlinBlock: 0` means EIP-1108 pricing is active
+- Both evm and coreth import from `github.com/luxfi/geth/core/vm`
+
+### BLS12-381 (EIP-2537) - Ready for Prague ✅
+
+For BLS signature verification and future Quasar consensus proofs:
+
+| Address | Precompile | Gas |
+|---------|-----------|-----|
+| 0x0b | G1Add | 375 |
+| 0x0c | G1MultiExp | 12,000 |
+| 0x0d | G2Add | 600 |
+| 0x0e | G2MultiExp | 22,500 |
+| 0x0f | Pairing | 37,700 + 32,600/pair |
+| 0x10 | MapG1 | 5,500 |
+| 0x11 | MapG2 | 23,800 |
+
+Available in `PrecompiledContractsPrague`. Enable by setting `pragueTime` in chain config.
+
+### Usage for Trustless Bridge
+
+**Z-Chain Groth16 Verification:**
+```solidity
+// Verify Groth16 proof using BN254 pairing
+function verifyProof(
+    uint256[2] memory a,
+    uint256[2][2] memory b,
+    uint256[2] memory c,
+    uint256[] memory input
+) public view returns (bool) {
+    // Uses 0x08 ECPAIRING precompile
+    // Gas: 45,000 + 34,000 * numPairs
+}
+```
+
+**Quasar Consensus Verification (Future):**
+```solidity
+// Verify BLS aggregate signature using BLS12-381
+function verifyQuasarSignature(
+    bytes memory signature,
+    bytes32 message,
+    bytes[] memory publicKeys
+) public view returns (bool) {
+    // Uses 0x0f BLS12-381 pairing precompile
+    // Requires Prague upgrade
+}
+```
+
 ## Dependencies
 
 Contracts use latest stable versions:
