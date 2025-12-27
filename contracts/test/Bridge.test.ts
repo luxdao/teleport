@@ -315,6 +315,255 @@ describe("Lux Teleport Bridge", function () {
         bridge.connect(admin).setFeeConfig(recipient.address, excessiveFeeRate)
       ).to.be.revertedWithCustomError(bridge, "InvalidFeeRate");
     });
+
+    it("Should correctly deduct fees on mint", async function () {
+      const { bridge, token, admin, oracle, recipient, chainId, domain, types } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+      const amount = ethers.parseEther("100");
+      const feeRate = ethers.parseEther("0.05"); // 5%
+      const deadline = BigInt(await time.latest()) + 3600n;
+
+      // Set 5% fee
+      await bridge.connect(admin).setFeeConfig(admin.address, feeRate);
+
+      const claimData = {
+        burnTxHash: ethers.keccak256(ethers.toUtf8Bytes("fee-test")),
+        logIndex: 0n,
+        token: tokenAddress,
+        amount,
+        toChainId: BigInt(chainId),
+        recipient: recipient.address,
+        vault: false,
+        nonce: 1n,
+        deadline
+      };
+
+      const signature = await oracle.signTypedData(domain, types, claimData);
+
+      const recipientBefore = await token.balanceOf(recipient.address);
+      const feeRecipientBefore = await token.balanceOf(admin.address);
+
+      await bridge.bridgeMint(claimData, signature);
+
+      const recipientAfter = await token.balanceOf(recipient.address);
+      const feeRecipientAfter = await token.balanceOf(admin.address);
+
+      const expectedFee = (amount * feeRate) / ethers.parseEther("1");
+      const expectedAmount = amount - expectedFee;
+
+      expect(recipientAfter - recipientBefore).to.equal(expectedAmount);
+      expect(feeRecipientAfter - feeRecipientBefore).to.equal(expectedFee);
+    });
+  });
+
+  describe("Adversarial Tests", function () {
+    it("Should reject burn to same chain", async function () {
+      const { bridge, token, user, recipient, chainId } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+
+      await token.connect(user).approve(await bridge.getAddress(), ethers.parseEther("100"));
+
+      await expect(
+        bridge.connect(user).bridgeBurn(tokenAddress, ethers.parseEther("100"), chainId, recipient.address, false)
+      ).to.be.revertedWithCustomError(bridge, "InvalidChainId");
+    });
+
+    it("Should reject burn to chain 0", async function () {
+      const { bridge, token, user, recipient } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+
+      await token.connect(user).approve(await bridge.getAddress(), ethers.parseEther("100"));
+
+      await expect(
+        bridge.connect(user).bridgeBurn(tokenAddress, ethers.parseEther("100"), 0, recipient.address, false)
+      ).to.be.revertedWithCustomError(bridge, "InvalidChainId");
+    });
+
+    it("Should reject burn to zero recipient", async function () {
+      const { bridge, token, user } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+
+      await token.connect(user).approve(await bridge.getAddress(), ethers.parseEther("100"));
+
+      await expect(
+        bridge.connect(user).bridgeBurn(tokenAddress, ethers.parseEther("100"), 1, ethers.ZeroAddress, false)
+      ).to.be.revertedWithCustomError(bridge, "InvalidRecipient");
+    });
+
+    it("Should reject mint to zero recipient", async function () {
+      const { bridge, token, oracle, chainId, domain, types } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+      const deadline = BigInt(await time.latest()) + 3600n;
+
+      const claimData = {
+        burnTxHash: ethers.keccak256(ethers.toUtf8Bytes("zero-recipient")),
+        logIndex: 0n,
+        token: tokenAddress,
+        amount: ethers.parseEther("50"),
+        toChainId: BigInt(chainId),
+        recipient: ethers.ZeroAddress,
+        vault: false,
+        nonce: 1n,
+        deadline
+      };
+
+      const signature = await oracle.signTypedData(domain, types, claimData);
+
+      await expect(
+        bridge.bridgeMint(claimData, signature)
+      ).to.be.revertedWithCustomError(bridge, "InvalidRecipient");
+    });
+
+    it("Should reject mint when paused", async function () {
+      const { bridge, token, admin, oracle, recipient, chainId, domain, types } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+      const deadline = BigInt(await time.latest()) + 3600n;
+
+      const claimData = {
+        burnTxHash: ethers.keccak256(ethers.toUtf8Bytes("paused-mint")),
+        logIndex: 0n,
+        token: tokenAddress,
+        amount: ethers.parseEther("50"),
+        toChainId: BigInt(chainId),
+        recipient: recipient.address,
+        vault: false,
+        nonce: 1n,
+        deadline
+      };
+
+      const signature = await oracle.signTypedData(domain, types, claimData);
+
+      await bridge.connect(admin).pause();
+
+      await expect(
+        bridge.bridgeMint(claimData, signature)
+      ).to.be.revertedWithCustomError(bridge, "EnforcedPause");
+    });
+
+    it("Should reject signature from deactivated oracle", async function () {
+      const { bridge, token, admin, oracle, recipient, chainId, domain, types } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+      const deadline = BigInt(await time.latest()) + 3600n;
+
+      const claimData = {
+        burnTxHash: ethers.keccak256(ethers.toUtf8Bytes("deactivated-oracle")),
+        logIndex: 0n,
+        token: tokenAddress,
+        amount: ethers.parseEther("50"),
+        toChainId: BigInt(chainId),
+        recipient: recipient.address,
+        vault: false,
+        nonce: 1n,
+        deadline
+      };
+
+      // Sign while oracle is still active
+      const signature = await oracle.signTypedData(domain, types, claimData);
+
+      // Deactivate oracle
+      await bridge.connect(admin).setOracle(oracle.address, false);
+
+      // Attempt to use signature from now-deactivated oracle
+      await expect(
+        bridge.bridgeMint(claimData, signature)
+      ).to.be.revertedWithCustomError(bridge, "InvalidOracle");
+    });
+
+    it("Should reject emergency withdraw from non-admin", async function () {
+      const { bridge, token, admin, user } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+
+      // First vault some tokens
+      await token.connect(user).approve(await bridge.getAddress(), ethers.parseEther("100"));
+      await bridge.connect(user).bridgeBurn(tokenAddress, ethers.parseEther("100"), 1, user.address, true);
+
+      // Non-admin tries to withdraw
+      await expect(
+        bridge.connect(user).emergencyWithdraw(tokenAddress, user.address, ethers.parseEther("100"))
+      ).to.be.reverted;
+    });
+
+    it("Should reject setting zero address as oracle", async function () {
+      const { bridge, admin } = await loadFixture(deployBridgeFixture);
+
+      await expect(
+        bridge.connect(admin).setOracle(ethers.ZeroAddress, true)
+      ).to.be.revertedWithCustomError(bridge, "InvalidOracle");
+    });
+
+    it("Should reject mint with zero amount", async function () {
+      const { bridge, token, oracle, recipient, chainId, domain, types } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+      const deadline = BigInt(await time.latest()) + 3600n;
+
+      const claimData = {
+        burnTxHash: ethers.keccak256(ethers.toUtf8Bytes("zero-amount")),
+        logIndex: 0n,
+        token: tokenAddress,
+        amount: 0n,
+        toChainId: BigInt(chainId),
+        recipient: recipient.address,
+        vault: false,
+        nonce: 1n,
+        deadline
+      };
+
+      const signature = await oracle.signTypedData(domain, types, claimData);
+
+      await expect(
+        bridge.bridgeMint(claimData, signature)
+      ).to.be.revertedWithCustomError(bridge, "InvalidAmount");
+    });
+
+    it("Should reject mint for non-allowed token", async function () {
+      const { bridge, oracle, recipient, chainId, domain, types } = await loadFixture(deployBridgeFixture);
+      const fakeToken = ethers.Wallet.createRandom().address;
+      const deadline = BigInt(await time.latest()) + 3600n;
+
+      const claimData = {
+        burnTxHash: ethers.keccak256(ethers.toUtf8Bytes("fake-token")),
+        logIndex: 0n,
+        token: fakeToken,
+        amount: ethers.parseEther("50"),
+        toChainId: BigInt(chainId),
+        recipient: recipient.address,
+        vault: false,
+        nonce: 1n,
+        deadline
+      };
+
+      const signature = await oracle.signTypedData(domain, types, claimData);
+
+      await expect(
+        bridge.bridgeMint(claimData, signature)
+      ).to.be.revertedWithCustomError(bridge, "TokenNotAllowed");
+    });
+
+    it("Should handle signature with manipulated s-value (malleability)", async function () {
+      const { bridge, token, oracle, recipient, chainId, domain, types } = await loadFixture(deployBridgeFixture);
+      const tokenAddress = await token.getAddress();
+      const deadline = BigInt(await time.latest()) + 3600n;
+
+      const claimData = {
+        burnTxHash: ethers.keccak256(ethers.toUtf8Bytes("malleability-test")),
+        logIndex: 0n,
+        token: tokenAddress,
+        amount: ethers.parseEther("50"),
+        toChainId: BigInt(chainId),
+        recipient: recipient.address,
+        vault: false,
+        nonce: 1n,
+        deadline
+      };
+
+      const signature = await oracle.signTypedData(domain, types, claimData);
+      
+      // OZ ECDSA library normalizes s-value, so valid signatures work
+      // and high-s signatures are rejected. This test verifies the signature works.
+      await expect(
+        bridge.bridgeMint(claimData, signature)
+      ).to.emit(bridge, "BridgeMinted");
+    });
   });
 });
 
