@@ -539,6 +539,253 @@ Contracts use latest stable versions:
 
 ---
 
-*Last Updated: 2025-12-27*
-*Version: 1.1.0*
-*Test Status: 36/36 passing*
+## Privacy Layer (v1.2.0)
+
+### Overview
+
+The privacy layer extends Teleport with fully private bridging using:
+- **FHE (Fully Homomorphic Encryption)** for encrypted amounts
+- **Bulletproof Range Proofs** for withdrawal verification
+- **UTXO-style Notes** for X-Chain integration
+- **Z-Chain Private AMM** for shielded swaps
+
+### Architecture
+
+```
+┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
+│   X-Chain       │────▶│   ZNote          │────▶│   Z-Chain AMM   │
+│   (UTXO)        │     │   (Notes)        │     │   (FHE Swaps)   │
+└─────────────────┘     └──────────────────┘     └─────────────────┘
+                              │                         │
+                              ▼                         ▼
+                        ┌──────────────────┐     ┌─────────────────┐
+                        │  PrivateBridge   │────▶│   Dark Pools    │
+                        │  (Bulletproofs)  │     │   (Hidden)      │
+                        └──────────────────┘     └─────────────────┘
+```
+
+### Privacy Contracts
+
+#### PrivateBridge.sol
+
+Main private bridge with FHE deposits and range proof withdrawals:
+
+```solidity
+// Deposit with FHE-encrypted amount
+function deposit(
+    bytes32 commitment,       // Pedersen commitment: C = vG + rH
+    bytes calldata encryptedAmount  // FHE-encrypted amount
+) external payable returns (uint256 leafIndex);
+
+// Withdraw with Bulletproof range proof
+function withdraw(
+    WithdrawalProof calldata proof
+) external returns (bool);
+
+// Dark pool swap (hidden order matching)
+function darkPoolSwap(
+    bytes32 inputNullifier,
+    bytes32 outputCommitment,
+    address tokenIn,
+    address tokenOut,
+    bytes calldata swapProof
+) external returns (bool);
+```
+
+**Features:**
+- Merkle tree (depth 20) for commitment tracking
+- Nullifier-based double-spend prevention
+- FHE public key for amount encryption
+- Cross-chain private deposits
+
+#### ZNote.sol
+
+UTXO-style notes for X-Chain integration:
+
+```solidity
+struct Note {
+    bytes32 commitment;      // Pedersen commitment
+    bytes32 nullifierHash;   // For spending
+    bytes32 assetId;         // X-Chain asset ID
+    uint256 leafIndex;
+    uint64 timestamp;
+}
+
+// Import X-Chain UTXO as shielded note
+function importFromXChain(
+    XChainUTXO calldata utxo,
+    bytes calldata encryptedAmount,
+    bytes32 noteCommitment,
+    bytes calldata warpProof
+) external returns (uint256 noteIndex);
+
+// Export note back to X-Chain
+function exportToXChain(
+    bytes32 nullifier,
+    bytes32 merkleRoot,
+    bytes32[] calldata merkleProof,
+    bytes calldata spendProof,
+    bytes32 destinationAddress,
+    uint256 amount
+) external returns (bytes32 exportId);
+
+// Swap via Z-Chain AMM
+function zChainSwap(
+    bytes32 inputNullifier,
+    bytes32 outputCommitment,
+    bytes32 assetIn,
+    bytes32 assetOut,
+    bytes calldata swapProof
+) external returns (bool);
+```
+
+#### ZChainAMM.sol
+
+Private AMM using FHE for encrypted reserves and trades:
+
+```solidity
+struct EncryptedReserve {
+    bytes encryptedReserve0;   // FHE-encrypted
+    bytes encryptedReserve1;   // FHE-encrypted
+    bytes encryptedK;          // Encrypted k = x*y
+}
+
+struct PrivatePool {
+    bytes32 poolId;
+    bytes32 asset0;
+    bytes32 asset1;
+    EncryptedReserve reserves;
+    uint24 fee;               // Fee in basis points
+    bool initialized;
+}
+
+// Create private pool
+function createPool(
+    bytes32 asset0,
+    bytes32 asset1,
+    uint24 fee,
+    bytes calldata initialReserve0,
+    bytes calldata initialReserve1
+) external returns (bytes32 poolId);
+
+// Execute private swap
+function privateSwap(
+    bytes32 poolId,
+    bytes32 inputNullifier,
+    bytes32 outputCommitment,
+    bytes calldata encryptedAmountIn,
+    bytes calldata encryptedMinOut,
+    bytes calldata swapProof
+) external returns (bool);
+
+// Get encrypted quote (only decipherable by requester)
+function getEncryptedQuote(
+    bytes32 poolId,
+    bytes calldata encryptedAmountIn,
+    bool zeroForOne
+) external view returns (bytes memory encryptedAmountOut);
+```
+
+**FHE Operations:**
+- `_fheAdd()`: Encrypted addition
+- `_fheSub()`: Encrypted subtraction
+- `_fheMul()`: Encrypted multiplication
+- `_fheDiv()`: Encrypted division
+- `_fheSqrt()`: Encrypted square root (for constant product)
+
+#### BulletproofVerifier.sol
+
+Bulletproof range proof verification using BN254 precompiles:
+
+```solidity
+struct BulletproofProof {
+    uint256[2] A;           // Vector commitment
+    uint256[2] S;           // Blinding commitment
+    uint256[2] T1;          // Polynomial commitment
+    uint256[2] T2;          // Polynomial commitment
+    uint256 tauX;           // Blinding factor
+    uint256 mu;             // Blinding factor
+    uint256 t;              // Inner product result
+    uint256[2][] L;         // Left vector (log2(n))
+    uint256[2][] R;         // Right vector (log2(n))
+    uint256 a;              // Final scalar
+    uint256 b;              // Final scalar
+}
+
+// Verify value is in [0, 2^n)
+function verify(
+    BulletproofProof calldata proof,
+    uint256[2] memory V,    // Pedersen commitment
+    uint256 n               // Bit range (e.g., 64)
+) external view returns (bool);
+```
+
+**Precompile Usage:**
+- 0x06 (ECADD): Elliptic curve addition
+- 0x07 (ECMUL): Elliptic curve scalar multiplication
+- Uses BN254 curve for efficient verification
+
+### Security Model
+
+| Component | Privacy | Trust Model |
+|-----------|---------|-------------|
+| Deposits | Hidden amounts (FHE) | FHE key holder |
+| Withdrawals | Hidden amounts (ZK) | Cryptographic |
+| Transfers | Hidden sender/receiver | Nullifier privacy |
+| Swaps | Hidden orders (FHE) | FHE + AMM formula |
+| X-Chain | UTXO linkage hidden | Warp message proofs |
+
+### Integration with TFHE
+
+Uses `~/work/lux/tfhe` library:
+- FheUint8-256 for encrypted integers
+- TFHE precompiles on Z-Chain
+- Homomorphic operations for AMM math
+
+### Dark Pool Integration
+
+Connects to `~/work/lux/dex` hidden order infrastructure:
+- Shielded order matching
+- MEV-resistant execution
+- Cross-chain dark pool swaps
+
+### Test Results
+
+```
+  Lux Privacy Bridge
+    PrivateBridge
+      ✔ Should accept a shielded deposit
+      ✔ Should reject duplicate commitments
+      ✔ Should update Merkle root after deposit
+      ✔ Should accept a withdrawal with valid range proof
+      ✔ Should reject double-spend (same nullifier)
+      ✔ Should execute a dark pool swap
+    ZNote (X-Chain Integration)
+      ✔ Should import UTXO from X-Chain as note
+      ✔ Should execute private note transfer
+      ✔ Should swap notes via Z-Chain AMM
+    ZChainAMM (Private AMM)
+      ✔ Should create a private pool
+      ✔ Should execute private swap
+      ✔ Should add/remove liquidity
+    BulletproofVerifier
+      ✔ Should return generator points
+
+  59 passing (3s)
+  1 pending (BN254 precompile - requires Lux EVM)
+```
+
+### Deployment Order
+
+1. Deploy `BulletproofVerifier` (standalone)
+2. Deploy `PrivateBridge` with FHE public key
+3. Deploy `ZNote` with Warp messenger address
+4. Deploy `ZChainAMM` on Z-Chain subnet
+5. Configure token/asset allowlists
+6. Set destination bridges for cross-chain
+
+---
+
+*Last Updated: 2025-12-28*
+*Version: 1.2.0*
+*Test Status: 59/60 passing (1 pending)*
