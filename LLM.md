@@ -786,6 +786,147 @@ Connects to `~/work/lux/dex` hidden order infrastructure:
 
 ---
 
-*Last Updated: 2025-12-28*
-*Version: 1.2.0*
+## PrivateTeleport - Cross-Chain Privacy Bridge
+
+### Overview
+
+PrivateTeleport enables fully private cross-chain transfers by combining:
+- **Warp Protocol**: Cross-chain messaging with BLS aggregated signatures
+- **ZNote**: UTXO-style shielded notes with FHE-encrypted values
+- **Z-Chain AMM**: Fully homomorphic private swap execution
+- **Bulletproofs**: Range proofs for withdrawal verification
+
+### Architecture
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│                        PRIVATE TELEPORT FLOW                              │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                           │
+│  X-Chain (XVM)          Z-Chain (Privacy)          C-Chain (EVM)         │
+│  ─────────────          ─────────────────          ──────────────        │
+│                                                                           │
+│  ┌─────────────┐        ┌──────────────┐          ┌──────────────┐       │
+│  │   UTXO      │───────▶│    ZNote     │─────────▶│   Wrapped    │       │
+│  │   Lock      │  Warp  │  (Shielded)  │  Export  │   Token      │       │
+│  └─────────────┘        └──────────────┘          └──────────────┘       │
+│         │                      │                         │                │
+│         │                      ▼                         │                │
+│         │               ┌──────────────┐                 │                │
+│         │               │  ZChainAMM   │                 │                │
+│         │               │  (FHE Swap)  │                 │                │
+│         │               └──────────────┘                 │                │
+│         │                      │                         │                │
+│         ▼                      ▼                         ▼                │
+│  ┌──────────────────────────────────────────────────────────────┐        │
+│  │                    PRIVACY GUARANTEES                         │        │
+│  │  • Amount: Hidden via FHE encryption + Pedersen commitments  │        │
+│  │  • Sender: Hidden via nullifier indistinguishability         │        │
+│  │  • Swap:   Hidden via homomorphic AMM computation            │        │
+│  │  • MEV:    Protected via minimum shield blocks               │        │
+│  └──────────────────────────────────────────────────────────────┘        │
+│                                                                           │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+### Contract Addresses
+
+| Contract | Address | Chain |
+|----------|---------|-------|
+| PrivateTeleport | `0x0...420` | Z-Chain |
+| ZNote | `0x0...421` | Z-Chain |
+| ZChainAMM | `0x0...422` | Z-Chain |
+| PrivateBridge | `0x0...423` | Z-Chain |
+| Warp Precompile | `0x0200...05` | All chains |
+
+### API
+
+#### initiateTeleport
+```solidity
+function initiateTeleport(
+    bytes calldata warpMessage,    // Signed Warp message from X-Chain
+    bytes32 commitment,            // Pedersen commitment to amount
+    bytes32 encryptedAmount,       // FHE-encrypted amount
+    address recipient,             // Destination address
+    bytes32 destChain,             // Destination chain ID
+    bytes32 destAsset,             // Destination asset (for swap)
+    bool privateSwap               // Whether to swap via ZChainAMM
+) external returns (bytes32 teleportId)
+```
+
+#### executePrivateSwap
+```solidity
+function executePrivateSwap(
+    bytes32 teleportId,
+    bytes32 poolId,                // Z-Chain AMM pool
+    bytes32 minOutput,             // FHE-encrypted minimum output
+    bytes calldata proof           // ZK proof of valid swap
+) external
+```
+
+#### exportToDestination
+```solidity
+function exportToDestination(
+    bytes32 teleportId,
+    bytes calldata rangeProof,     // Bulletproof range proof
+    bytes32 nullifier,             // Nullifier to spend note
+    bytes32[] calldata merkleProof // Merkle proof of note
+) external
+```
+
+### TypeScript Integration
+
+```typescript
+import { usePrivateTeleport } from '@luxfi/exchange/bridge'
+
+function PrivateTeleportUI() {
+  const { teleport, executeSwap, exportToDestination, currentState } = usePrivateTeleport()
+
+  const handleTeleport = async () => {
+    // 1. Initiate (amount is encrypted, commitment created)
+    const teleportId = await teleport({
+      sourceChain: LUX_CHAINS.xChain.chainId,
+      destChain: LUX_CHAINS.cChain.chainId,
+      sourceAsset: '0x...',
+      amount: 1000000000000000000n, // 1 token
+      recipient: '0x...',
+      privateSwap: true,
+      deadline: Math.floor(Date.now() / 1000) + 3600,
+    })
+
+    // 2. Optional: Private swap on Z-Chain
+    await executeSwap(teleportId, '0x...poolId', 990000000000000000n)
+
+    // 3. Export to destination (generates range proof)
+    await exportToDestination(teleportId)
+  }
+
+  return <button onClick={handleTeleport}>Private Teleport</button>
+}
+```
+
+### Privacy Guarantees
+
+| Property | Mechanism | Assurance |
+|----------|-----------|-----------|
+| Amount Privacy | FHE + Pedersen | Information-theoretic |
+| Sender Privacy | Nullifier unlinkability | Cryptographic |
+| Receiver Privacy | Note encryption | FHE security |
+| Swap Privacy | Homomorphic computation | FHE security |
+| MEV Protection | Minimum shield blocks | Protocol enforced |
+| Double-spend | Nullifier registry | Consensus |
+
+### Security Considerations
+
+1. **FHE Key Management**: The FHE public key is stored in ZNote; private key is distributed via threshold scheme
+2. **Range Proofs**: Bulletproofs ensure amounts are valid without revealing values
+3. **Nullifier Security**: Spending requires knowledge of commitment preimage + spending key
+4. **MEV Protection**: `MIN_SHIELD_BLOCKS = 5` prevents same-block attacks
+5. **Warp Verification**: All cross-chain messages verified via BLS aggregate signatures (67% quorum)
+
+---
+
+*Last Updated: 2026-01-01*
+*Version: 1.3.0*
+*New: PrivateTeleport integration with Warp atomic swaps*
 *Test Status: 59/60 passing (1 pending)*

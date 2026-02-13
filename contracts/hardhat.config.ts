@@ -12,13 +12,34 @@ const BSC_TESTNET_RPC: string = process.env.BSC_TESTNET_RPC || "";
 
 const config: HardhatUserConfig = {
   solidity: {
-    version: "0.8.20",
-    settings: {
-      optimizer: {
-        enabled: true,
-        runs: 200
+    compilers: [
+      {
+        version: "0.8.20",
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 200
+          }
+        }
+      },
+      {
+        version: "0.8.24",
+        settings: {
+          optimizer: {
+            enabled: true,
+            runs: 200
+          },
+          evmVersion: "cancun"
+        }
       }
-    }
+    ]
+  },
+  paths: {
+    sources: "./contracts",
+    tests: "./test",
+    cache: "./cache",
+    artifacts: "./artifacts",
+    // Exclude complex FHE contracts that require full refactoring
   },
   networks: {
     hardhat: {
@@ -62,6 +83,12 @@ const config: HardhatUserConfig = {
   },
   sourcify: {
     enabled: true,
+  },
+  typechain: {
+    outDir: "typechain-types",
+    target: "ethers-v6",
+    dontOverrideCompile: true, // Skip typechain during compile - run separately if needed
+    discriminateTypes: true,
   },
 };
 

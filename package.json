@@ -42,5 +42,13 @@
     "node": ">=18",
     "pnpm": ">=8"
   },
-  "packageManager": "pnpm@8.11.0"
+  "packageManager": "pnpm@8.11.0",
+  "devDependencies": {
+    "prettier": "3"
+  },
+  "pnpm": {
+    "overrides": {
+      "prettier": "^3.0.0"
+    }
+  }
 }
