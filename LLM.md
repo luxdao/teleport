@@ -59,7 +59,7 @@ contract EthereumLightClient {
 **On Ethereum (verify Lux):**
 ```solidity
 contract LuxLightClient {
-    // Verify Lux validator BLS signatures (Snow consensus)
+    // Verify Lux validator BLS signatures (Quasar consensus)
     // Verify P-Chain validator set changes
     function verifyHeader(LuxBlockHeader header, bytes signature) external;
     function verifyReceiptProof(bytes32 receiptRoot, bytes proof) external;
@@ -164,7 +164,7 @@ contract PrivateBridge {
 2. **Lux Consensus Verification**
    - BLS multi-signatures from validators
    - P-Chain for validator set changes
-   - Snow consensus proofs
+   - Quasar consensus proofs
 
 3. **ZK Circuits**
    - Ethereum block header verification in circuit
