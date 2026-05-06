@@ -1,104 +1,136 @@
-# teleport
-Lux Teleport Protocol is comprised of Multi-Party Compute (MPC) nodes which perform oracle operations and MPC signature on the bridge.
+# Teleport — Lux Cross-Chain Bridge
 
-## Features
-Lux Teleport has the following features:
+Teleport is the canonical cross-chain bridge for Lux Network. It
+moves assets between Lux primary chains (C-Chain, X-Chain, Z-Chain)
+and external chains (Bitcoin, Ethereum, Base, Arbitrum, Optimism,
+Solana, Cosmos IBC) using **Lux Warp 2.0** envelopes for
+authentication and **M-Chain** threshold custody for external-asset
+key management.
 
-1. Decentralized oracle operations using MPC
-2. Decentralized permissioning using MPC
-3. Zero knowledge transactions, signers don't know details about assets being teleported to and from supported chains.
-
-## Installation
-Clone the repository on all signers.
+## Architecture
 
 ```
-git clone https://github.com/luxfi/teleport
+   SOURCE CHAIN              LUX VALIDATOR SET            DESTINATION CHAIN
+   ──────────────            ──────────────────           ──────────────────
+   user calls         ───►   sign Warp 2.0 envelope ───►  BridgeV2.claim()
+   BridgeV2.burn()           (Beam BLS + ML-DSA           verifies envelope
+                              cert set + Pulse)           via IWarp2Verifier
+                                                          mints / releases
+                              external custody:
+                              M-Chain (T-Chain) holds
+                              per-asset MPC key shares
+                              (LP-7330)
 ```
 
-Install rust and mongoDB on all nodes.
+The **Warp 2.0 envelope** (`github.com/luxfi/warp/envelope.go`,
+`EnvelopeV2`, LP-021v2) carries three independently-verifiable
+attestations of the same `messageHash`:
 
-Run the installer file.
+| Lane | Primitive | Function |
+|---|---|---|
+| Beam    | BLS12-381 aggregate (LP-075)            | classical fast path, 48 B + signer bitmap |
+| CertSet | ML-DSA-65 per validator (FIPS 204, LP-070) | post-quantum identity proof |
+| Pulse   | Pulsar threshold (LP-073)               | post-quantum threshold proof per round |
 
-```
-chmod 777 install.sh
-./install.sh
-```
+Pulsar is Lux's Ringtail variant with DKG2 + Pulsar-SHA3, see
+`github.com/luxfi/pulsar`. Together with ML-DSA (FIPS 204) and ML-KEM
+(FIPS 203, used for transport), Warp 2.0 gives Teleport
+post-quantum agility: a break of any single primitive does not
+forge a claim. SLH-DSA (FIPS 205) is referenced in the broader Lux
+PQ stack for completeness.
 
-Set up mongoDB and the Teleport data store.
+See [`WARP2_BRIDGE.md`](./WARP2_BRIDGE.md) for the full Warp 2.0
+bridge architecture, threat model, and migration plan.
 
-```
-pico /etc/mongod.conf
-```
-comment out the following:
+## Custody model
 
-security:
-  authorization: enabled
+Teleport itself never holds raw key material. For external chains
+(BTC, ETH, …) per-asset MPC keys are held by **M-Chain** (T-Chain
+ThresholdVM, LP-7330). The Warp 2.0 envelope is the authorisation
+that triggers M-Chain to release the underlying asset (or that the
+destination wrapped-asset contract mints).
 
-```
-mongod --config /etc/mongod.conf
-mongo
-use bridge
-db.createUser(
-  {
-    user: "lux",
-    pwd: "your-secure-password",
-    roles: [ { role: "readWrite", db: "bridge" },
-             { role: "read", db: "reporting" } ]
-  }
-)
-```
+This separates two trust surfaces cleanly:
 
-Stop mongod, uncomment:
+- **Warp 2.0 envelope** — proves the Lux validator set saw a valid
+  burn on the source chain.
+- **M-Chain T-Chain custody** — proves the released funds match the
+  authorised amount.
 
-security:
-  authorization: enabled
-
-Then restart mongodb.
+## Repository layout
 
 ```
-mongod --config /etc/mongod.conf
+teleport/
+├── WARP2_BRIDGE.md                   # Warp 2.0 architecture + migration
+├── contracts/contracts/
+│   ├── Bridge.sol                    # v1 — EIP-712 oracle (Phase 1)
+│   ├── BridgeV2.sol                  # v2 — Warp 2.0 envelope (Phase 2-5)
+│   ├── ERC20B.sol                    # bridgeable token (mint/burn role)
+│   ├── IBridgeToken.sol              # token interface
+│   ├── interfaces/
+│   │   └── IWarp2Verifier.sol        # Warp 2.0 verifier interface
+│   └── Warp2VerifierStub.sol         # dev / test stub (NOT production)
+├── api/                              # bridge API service
+├── mpc/                              # MPC signing service (M-Chain client)
+└── app/                              # frontend UI
 ```
 
-You could also run mongod using pm2 as
+## Phase rollout
 
-```
-pm2 mongod --config /etc/mongod.conf
-```
+| Phase | Authorisation | Custody | Status |
+|---|---|---|---|
+| 1     | EIP-712 oracle (`Bridge.sol`)                     | M-Chain                | shipping |
+| 2     | Warp 2.0 Beam-only (`BridgeV2.sol`)               | M-Chain                | spec + skeleton (this PR) |
+| 3     | + ML-DSA cert set                                 | M-Chain                | requires LP-2517 precompile |
+| 4     | + Pulsar Pulse                                    | M-Chain                | requires LP-2312 precompile |
+| 5     | full Warp 2.0 mandatory; v1 decommissioned        | M-Chain                | pending Phases 3-4 |
 
-### Run Keygen
+Phase 1 remains operational while Phase 2+ rolls out. `BridgeV2`
+deploys alongside `Bridge` and accepts the same token allowlist; TVL
+migrates over time.
 
-Manually do the following on all signers:
+## Building
 
-`cd ./target/release/examples/`
+```bash
+# Contracts
+cd contracts && pnpm install && pnpm build
 
-#### Start an SM server
+# API
+cd api && pnpm install && pnpm build
 
-`./gg20_sm_manager`
-
-That will start an HTTP server on `http://127.0.0.1:8000`. Other parties will use that server in order to communicate with
-each other. Note that communication channels are neither encrypted nor authenticated. In production, you must encrypt and
-authenticate parties messages. Set up your own endpoint to do this. Add your signing manager to: "SigningManagers".
-
-If you have a 3 party MPC node network, open 3 terminal tabs for each MPC TeleportNode.
-Run:
-
-1. `./gg18_keygen_client http://yourIP1:portNumber keys1.store`
-2. `./gg18_keygen_client http://yourIP1:portNumber keys2.store`
-3. `./gg18_keygen_client http://yourIP1:portNumber keys3.store`
-
-Each command corresponds to one party. Once keygen is completed, you'll have 3 new files:
-`keys1.json`, `keys2.json`, `lkeys3.json` corresponding to local secret
-share of each party.
-
-Add these your your SettingsMPC.json under "KeyStore"
-
-Setup an endpoint with NGINX to run your node.
-Adding additional teleport networks are created by updating SettingsMPC.json. This repo will update Settings.json with new chains.
-
-Run the Lux Teleport node with:
-
-```
-npm run node
+# MPC client (talks to M-Chain T-Chain)
+cd mpc && pnpm install && pnpm build
 ```
 
-The [Teleport App](https://github.com/luxfi/teleport-app) can be used to interact with this MPC network.
+## Testing
+
+```bash
+cd contracts && pnpm test
+```
+
+`BridgeV2` tests use `Warp2VerifierStub.sol` as a stand-in for the
+production precompile dispatcher. Production deployments require the
+Lux EVM precompile suite (LP-2311 BLS12-381, LP-2517 ML-DSA-65,
+LP-2312 Pulsar) or — on non-Lux destination chains — a Z-Chain
+Groth16 rollup of the cert set (LP-105 §"HorizonCertificate").
+
+## References
+
+| Topic | Source |
+|---|---|
+| Warp 2.0 protocol         | [`github.com/luxfi/warp`](https://github.com/luxfi/warp) |
+| Warp 2.0 envelope         | [`luxfi/warp/envelope.go`](https://github.com/luxfi/warp/blob/main/envelope.go) |
+| Pulsar lattice kernel     | [`github.com/luxfi/pulsar`](https://github.com/luxfi/pulsar) |
+| Bridge architecture spec  | [LP-6332](https://github.com/luxfi/lps/blob/main/LPs/lp-6332-teleport-bridge-architecture-unified-cross-chain-protocol.md) |
+| M-Chain (T-Chain) custody | [LP-7330](https://github.com/luxfi/lps/blob/main/LPs/lp-7330-t-chain-thresholdvm-specification.md) |
+| BridgeVM (B-Chain)        | [LP-6331](https://github.com/luxfi/lps/blob/main/LPs/lp-6331-b-chain-bridgevm-specification.md) |
+| Quasar consensus          | [LP-110](https://github.com/luxfi/lps/blob/main/LPs/lp-0110-quasar-consensus.md) |
+| BLS aggregation (Beam)    | [LP-075](https://github.com/luxfi/lps/blob/main/LPs/lp-0075.md) / [LP-118](https://github.com/luxfi/lps/blob/main/LPs/lp-0118-warp-signature-aggregation-protocol.md) |
+| ML-DSA-65 (FIPS 204)      | [LP-070](https://github.com/luxfi/lps/blob/main/LPs/lp-0070-key-management-system.md) |
+| Pulsar (LP-073)           | [LP-073](https://github.com/luxfi/lps/blob/main/LPs/lp-0073.md) |
+| Lux Stack Lexicon         | [LP-105](https://github.com/luxfi/lps/blob/main/LPs/lp-0105.md) |
+| Privacy layer (Z-Chain)   | [`CLAUDE.md`](./CLAUDE.md) §Privacy Layer |
+
+## License
+
+See [`LICENSE`](./LICENSE).
