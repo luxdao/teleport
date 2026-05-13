@@ -349,6 +349,9 @@ importers:
       '@luxfi/p3q-evm':
         specifier: file:../../p3q-evm
         version: file:../p3q-evm
+      '@luxfi/pq-profile-ids':
+        specifier: file:../../pq-profile-ids/solidity
+        version: file:../pq-profile-ids/solidity
       '@openzeppelin/contracts':
         specifier: ^5.2.0
         version: 5.4.0
@@ -422,6 +425,9 @@ importers:
 
   mpc:
     dependencies:
+      '@luxfi/pq-profile-ids-ts':
+        specifier: file:../../pq-profile-ids/ts
+        version: file:../pq-profile-ids/ts
       '@noble/curves':
         specifier: ^2.2.0
         version: 2.2.0
@@ -17790,6 +17796,18 @@ packages:
   file:../p3q-evm:
     resolution: {directory: ../p3q-evm, type: directory}
     name: '@luxfi/p3q-evm'
+    dev: false
+
+  file:../pq-profile-ids/solidity:
+    resolution: {directory: ../pq-profile-ids/solidity, type: directory}
+    name: '@luxfi/pq-profile-ids'
+    dev: false
+
+  file:../pq-profile-ids/ts:
+    resolution: {directory: ../pq-profile-ids/ts, type: directory}
+    name: '@luxfi/pq-profile-ids-ts'
+    dependencies:
+      '@noble/hashes': 1.8.0
     dev: false
 
   github.com/ethereumjs/ethereumjs-abi/ee3994657fa7a427238e6ba92a84d0b529bbcde0:

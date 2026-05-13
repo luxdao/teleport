@@ -13,6 +13,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@luxfi/pq-profile-ids-ts": "file:../../pq-profile-ids/ts",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
     "cors": "^2.8.5",
@@ -43,7 +44,7 @@
       "^.+\\.(t|j)sx?$": ["ts-jest", { "useESM": false }]
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!(@noble)/)"
+      "node_modules/.pnpm/(?!(@noble)\\+)"
     ],
     "moduleNameMapper": {
       "^(\\.{1,2}/.*)\\.js$": "$1",

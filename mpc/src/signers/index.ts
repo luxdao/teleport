@@ -56,18 +56,94 @@ export function isSchemeName(s: string): s is SchemeName {
 }
 
 /**
- * Resolve `MPC_SCHEME` from env (default 'ecdsa'). Throws on unknown
- * value rather than silently falling back, per Lux PHILOSOPHY: explicit
- * errors at boundaries.
+ * LUX_PROFILE — single env var that replaces the two-flag dance of
+ * `STRICT_PQ=1` (api) + `MPC_SCHEME=double-lattice` (mpc). One source
+ * of truth for "what end-to-end profile is this deployment running".
+ *
+ *   quasar-strict-pq   → PQ everywhere; MPC defaults to double-lattice.
+ *   classical-compat   → ECDSA / GG18; MPC defaults to ecdsa.
+ *   hybrid             → reserved; today behaves like classical-compat
+ *                        for the MPC default and is rejected by the
+ *                        on-chain gate.
+ */
+export type LuxProfile = 'quasar-strict-pq' | 'classical-compat' | 'hybrid';
+
+const VALID_PROFILES: ReadonlyArray<LuxProfile> = [
+  'quasar-strict-pq',
+  'classical-compat',
+  'hybrid',
+];
+
+function isLuxProfile(s: string): s is LuxProfile {
+  return (VALID_PROFILES as readonly string[]).includes(s);
+}
+
+/**
+ * Resolve `LUX_PROFILE` (preferred) then fall back to legacy
+ * `MPC_SCHEME` (with a deprecation warning).
+ *
+ * Precedence:
+ *   1. LUX_PROFILE set: derives default scheme (quasar-strict-pq →
+ *      'double-lattice'; classical-compat / hybrid → 'ecdsa'). If
+ *      MPC_SCHEME is ALSO set, it must be compatible with the profile
+ *      (e.g. strict-PQ + classical scheme = explicit error). MPC_SCHEME
+ *      otherwise overrides within the compatible set (e.g. strict-PQ +
+ *      'pulsar' is fine).
+ *   2. LUX_PROFILE unset, MPC_SCHEME set: legacy path, no warning.
+ *   3. Neither set: default 'ecdsa'.
+ *
+ * Throws on unknown values rather than silently falling back, per Lux
+ * PHILOSOPHY: explicit errors at boundaries.
  */
 export function resolveSchemeFromEnv(env: NodeJS.ProcessEnv = process.env): SchemeName {
-  const raw = (env.MPC_SCHEME ?? 'ecdsa').toLowerCase().trim();
-  if (!isSchemeName(raw)) {
-    throw new Error(
-      `MPC_SCHEME='${raw}' is not one of: ${VALID_SCHEMES.join(', ')}`,
-    );
+  const rawProfile = env.LUX_PROFILE?.toLowerCase().trim();
+  const rawScheme = env.MPC_SCHEME?.toLowerCase().trim();
+
+  if (rawProfile) {
+    if (!isLuxProfile(rawProfile)) {
+      throw new Error(
+        `LUX_PROFILE='${rawProfile}' is not one of: ${VALID_PROFILES.join(', ')}`,
+      );
+    }
+    const profileDefault: SchemeName =
+      rawProfile === 'quasar-strict-pq' ? 'double-lattice' : 'ecdsa';
+
+    if (!rawScheme) return profileDefault;
+
+    if (!isSchemeName(rawScheme)) {
+      throw new Error(
+        `MPC_SCHEME='${rawScheme}' is not one of: ${VALID_SCHEMES.join(', ')}`,
+      );
+    }
+    // Compatibility check: strict-PQ refuses classical schemes.
+    if (rawProfile === 'quasar-strict-pq') {
+      const pqOk = rawScheme === 'pulsar' || rawScheme === 'corona' || rawScheme === 'double-lattice';
+      if (!pqOk) {
+        throw new Error(
+          `LUX_PROFILE='quasar-strict-pq' incompatible with MPC_SCHEME='${rawScheme}'. ` +
+            `Use one of: pulsar, corona, double-lattice (or unset MPC_SCHEME for default 'double-lattice').`,
+        );
+      }
+    }
+    return rawScheme;
   }
-  return raw;
+
+  if (rawScheme !== undefined) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      "[lux-profile] MPC_SCHEME without LUX_PROFILE is deprecated. " +
+        "Set LUX_PROFILE=quasar-strict-pq|classical-compat|hybrid instead. " +
+        "Legacy MPC_SCHEME still honored for back-compat.",
+    );
+    if (!isSchemeName(rawScheme)) {
+      throw new Error(
+        `MPC_SCHEME='${rawScheme}' is not one of: ${VALID_SCHEMES.join(', ')}`,
+      );
+    }
+    return rawScheme;
+  }
+
+  return 'ecdsa';
 }
 
 /**

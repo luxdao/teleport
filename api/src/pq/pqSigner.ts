@@ -207,14 +207,54 @@ export function signEnvelope(
 // ─── Profile gate ─────────────────────────────────────────────────
 /**
  * isStrictPQ returns true when the api should sign envelopes with the
- * PQ path. Reads `process.env.STRICT_PQ`; defaults to OFF (false).
+ * PQ path. Reads `LUX_PROFILE` (preferred) then falls back to the
+ * legacy `STRICT_PQ` env var with a one-time deprecation warning so
+ * existing deployments don't break.
+ *
+ * Precedence:
+ *   1. LUX_PROFILE=quasar-strict-pq → true
+ *      LUX_PROFILE=classical-compat → false
+ *      LUX_PROFILE=hybrid           → false (reserved; PQ path off
+ *                                     until on-chain gate accepts hybrid)
+ *   2. STRICT_PQ=1|true|on (legacy) → true + deprecation warning
+ *   3. Neither set                   → false (classical-compat default)
+ *
  * Mirrors the on-chain `StrictPQProfileGate.PROFILE_QUASAR_STRICT_PQ`
  * flag — when the bridge is configured strict-PQ on-chain, the api
- * MUST be running with `STRICT_PQ=1` or signed envelopes will be
- * refused by the verifier.
+ * MUST report strict-PQ here or signed envelopes will be refused by
+ * the verifier.
  */
+let warnedDeprecatedStrictPQ = false;
+
 export function isStrictPQ(env: NodeJS.ProcessEnv = process.env): boolean {
+  const profile = env.LUX_PROFILE?.toLowerCase().trim();
+  if (profile) {
+    if (profile === 'quasar-strict-pq') return true;
+    if (profile === 'classical-compat' || profile === 'hybrid') return false;
+    throw new Error(
+      `LUX_PROFILE='${profile}' is not one of: quasar-strict-pq, classical-compat, hybrid`,
+    );
+  }
+
   const v = env.STRICT_PQ;
   if (v === undefined) return false;
-  return v === '1' || v.toLowerCase() === 'true' || v.toLowerCase() === 'on';
+  const on = v === '1' || v.toLowerCase() === 'true' || v.toLowerCase() === 'on';
+  if (on && !warnedDeprecatedStrictPQ) {
+    warnedDeprecatedStrictPQ = true;
+    // eslint-disable-next-line no-console
+    console.warn(
+      "[lux-profile] STRICT_PQ is deprecated. " +
+        "Set LUX_PROFILE=quasar-strict-pq instead. " +
+        "Legacy STRICT_PQ still honored for back-compat.",
+    );
+  }
+  return on;
+}
+
+/**
+ * Reset the deprecation-warning latch. Test-only. Lets pqSigner.test.ts
+ * exercise the warn-fires path deterministically.
+ */
+export function _resetStrictPQDeprecationWarning(): void {
+  warnedDeprecatedStrictPQ = false;
 }

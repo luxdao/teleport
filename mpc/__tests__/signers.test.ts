@@ -49,7 +49,7 @@ describe('registry', () => {
     );
   });
 
-  it('defaults to ecdsa when MPC_SCHEME is unset', () => {
+  it('defaults to ecdsa when neither LUX_PROFILE nor MPC_SCHEME is set', () => {
     expect(resolveSchemeFromEnv({} as never)).toBe('ecdsa');
   });
 
@@ -58,6 +58,64 @@ describe('registry', () => {
     expect(resolveSchemeFromEnv({ MPC_SCHEME: 'Double-Lattice' } as never)).toBe(
       'double-lattice',
     );
+  });
+});
+
+describe('LUX_PROFILE → MPC_SCHEME derivation', () => {
+  it('LUX_PROFILE=quasar-strict-pq defaults to double-lattice', () => {
+    expect(resolveSchemeFromEnv({ LUX_PROFILE: 'quasar-strict-pq' } as never)).toBe(
+      'double-lattice',
+    );
+  });
+
+  it('LUX_PROFILE=classical-compat defaults to ecdsa', () => {
+    expect(resolveSchemeFromEnv({ LUX_PROFILE: 'classical-compat' } as never)).toBe('ecdsa');
+  });
+
+  it('LUX_PROFILE=quasar-strict-pq accepts pulsar/corona/double-lattice MPC_SCHEME', () => {
+    expect(
+      resolveSchemeFromEnv({
+        LUX_PROFILE: 'quasar-strict-pq',
+        MPC_SCHEME: 'pulsar',
+      } as never),
+    ).toBe('pulsar');
+  });
+
+  it('LUX_PROFILE=quasar-strict-pq + classical MPC_SCHEME throws clear error', () => {
+    expect(() =>
+      resolveSchemeFromEnv({
+        LUX_PROFILE: 'quasar-strict-pq',
+        MPC_SCHEME: 'ecdsa',
+      } as never),
+    ).toThrow(/incompatible/);
+  });
+
+  it('LUX_PROFILE bogus throws explicit error', () => {
+    expect(() => resolveSchemeFromEnv({ LUX_PROFILE: 'bogus' } as never)).toThrow(
+      /is not one of/,
+    );
+  });
+
+  it('legacy MPC_SCHEME-only emits deprecation warning', () => {
+    const spy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(resolveSchemeFromEnv({ MPC_SCHEME: 'frost' } as never)).toBe('frost');
+      expect(spy).toHaveBeenCalledWith(
+        expect.stringContaining('MPC_SCHEME without LUX_PROFILE is deprecated'),
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('LUX_PROFILE set silences the deprecation warning', () => {
+    const spy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      resolveSchemeFromEnv({ LUX_PROFILE: 'classical-compat', MPC_SCHEME: 'frost' } as never);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

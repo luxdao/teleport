@@ -67,12 +67,23 @@ export interface ThresholdSigner {
   keygenFinish?(): Promise<KeygenOutput>;
 }
 
+// Canonical scheme strings live in @luxfi/pq-profile-ids-ts — single
+// source of truth shared with the on-chain gate and the Go side.
+import {
+  SCHEME_ECDSA_GG18,
+  SCHEME_ECDSA_CGGMP21,
+  SCHEME_FROST_RFC9591,
+  SCHEME_PULSAR_M_LWE,
+  SCHEME_CORONA_R_LWE,
+  SCHEME_DOUBLE_LATTICE,
+} from '@luxfi/pq-profile-ids-ts';
+
 /** Helper: scheme -> default policyId mapping (single source of truth). */
 export const POLICY_ID: Record<SchemeName, string> = {
-  ecdsa: 'ECDSA-SECP256K1-GG18',
-  cggmp21: 'ECDSA-SECP256K1-CGGMP21',
-  frost: 'SCHNORR-SECP256K1-FROST-RFC9591',
-  pulsar: 'PULSAR-M-LWE-FIPS204T',
-  corona: 'CORONA-R-LWE-CORONA',
-  'double-lattice': 'DOUBLE-LATTICE-PULSAR+CORONA',
+  ecdsa: SCHEME_ECDSA_GG18,
+  cggmp21: SCHEME_ECDSA_CGGMP21,
+  frost: SCHEME_FROST_RFC9591,
+  pulsar: SCHEME_PULSAR_M_LWE,
+  corona: SCHEME_CORONA_R_LWE,
+  'double-lattice': SCHEME_DOUBLE_LATTICE,
 };
