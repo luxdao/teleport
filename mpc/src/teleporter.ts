@@ -24,6 +24,13 @@ import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import mongoose, { Schema, Document } from 'mongoose';
+import {
+  ThresholdSigner,
+  getSigner,
+  defaultEcdsaSigner,
+  resolveSchemeFromEnv,
+  SignerConfig,
+} from './signers';
 
 // ============ Types ============
 
@@ -305,7 +312,8 @@ const computeDigest = (
 
 // ============ MPC Signing ============
 
-// Active signing processes (for timeout management)
+// Active signing processes (for timeout management).
+// Retained for the SIGTERM handler that kills in-flight ECDSA gg18 children.
 const activeProcesses = new Map<string, ChildProcess>();
 
 /**
@@ -316,109 +324,57 @@ const validateMsgHash = (msgHash: string): boolean => {
 };
 
 /**
- * Sign with MPC using spawn (secure - no shell)
+ * Resolve the active threshold signer once at startup. Default
+ * (MPC_SCHEME unset or 'ecdsa') routes to the legacy GG18 spawn path,
+ * keeping the wire format byte-identical with prior releases.
+ *
+ * Non-ECDSA schemes require explicit construction via getSigner();
+ * the runtime helper here builds the ECDSA default and a hook is left
+ * open for operators to inject other schemes via require().
  */
-const signWithMPC = async (digest: string, attempt = 0): Promise<string> => {
-  // Remove 0x prefix and validate
+const activeSigner: ThresholdSigner = (() => {
+  const scheme = resolveSchemeFromEnv();
+  if (scheme === 'ecdsa') {
+    return defaultEcdsaSigner({
+      signingManager,
+      keyStore,
+      cwd: path.join(__dirname, '..'),
+    });
+  }
+  // Other schemes require operator wiring via a config module; throw
+  // explicitly rather than silently falling back to ECDSA.
+  const cfgPath = process.env.MPC_SIGNER_CONFIG;
+  if (!cfgPath) {
+    throw new Error(
+      `MPC_SCHEME=${scheme} requires MPC_SIGNER_CONFIG=/path/to/module exporting SignerConfig as default`,
+    );
+  }
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const mod = require(path.resolve(cfgPath));
+  const cfg: SignerConfig = mod.default ?? mod;
+  if (cfg.scheme !== scheme) {
+    throw new Error(`MPC_SIGNER_CONFIG declares scheme '${cfg.scheme}' but MPC_SCHEME='${scheme}'`);
+  }
+  return getSigner(cfg);
+})();
+
+console.log(
+  `>> Threshold signer scheme=${activeSigner.scheme} policyId=${activeSigner.policyId}`,
+);
+
+/**
+ * Sign with MPC. Routes via the active ThresholdSigner. For the default
+ * ECDSA path the bytes returned are byte-identical to the legacy
+ * spawn(gg18_sign_client) flow.
+ */
+const signWithMPC = async (digest: string, _attempt = 0): Promise<string> => {
+  // Strict hex validation at the boundary, regardless of scheme.
   const msgHash = digest.slice(2);
   if (!validateMsgHash(msgHash)) {
     throw new Error('Invalid message hash format');
   }
-
-  const binPath = path.join(__dirname, '..', 'gg18_sign_client');
-
-  return new Promise((resolve, reject) => {
-    const processId = `${msgHash}_${attempt}`;
-
-    // Spawn process with arguments (no shell injection possible)
-    const proc = spawn(binPath, [signingManager, keyStore, msgHash], {
-      timeout: MPC_TIMEOUT_MS,
-      cwd: path.join(__dirname, '..'),
-    });
-
-    activeProcesses.set(processId, proc);
-
-    let stdout = '';
-    let stderr = '';
-    let completed = false;
-
-    const cleanup = () => {
-      activeProcesses.delete(processId);
-      completed = true;
-    };
-
-    const timeoutId = setTimeout(() => {
-      if (!completed) {
-        proc.kill('SIGKILL');
-        cleanup();
-        reject(new Error('MPC signing timeout'));
-      }
-    }, MPC_TIMEOUT_MS);
-
-    proc.stdout.on('data', (data) => {
-      stdout += data.toString();
-    });
-
-    proc.stderr.on('data', (data) => {
-      stderr += data.toString();
-    });
-
-    proc.on('close', async (code) => {
-      clearTimeout(timeoutId);
-      cleanup();
-
-      if (code !== 0) {
-        console.error(`MPC signing failed (attempt ${attempt + 1}):`, stderr);
-
-        // Retry with exponential backoff on transient errors
-        if (attempt < MAX_RETRIES && stderr.includes('elements in xs are not pairwise distinct')) {
-          const delay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt);
-          await new Promise((r) => setTimeout(r, delay));
-          try {
-            const result = await signWithMPC(digest, attempt + 1);
-            resolve(result);
-          } catch (err) {
-            reject(err);
-          }
-          return;
-        }
-
-        reject(new Error(`MPC signing failed after ${attempt + 1} attempts: ${stderr}`));
-        return;
-      }
-
-      try {
-        const sigParts = stdout.split('sig_json')[1]?.split(',');
-        if (!sigParts || sigParts.length < 3) {
-          throw new Error('Invalid signature output format');
-        }
-
-        const r = sigParts[0].replace(': ', '').replace(/['"]/g, '').trim();
-        const s = sigParts[1].replace(/['"]/g, '').trim();
-        const v = Number(sigParts[2].replace(/['"]/g, '')) === 0 ? '1b' : '1c';
-
-        let signature = `0x${r}${s}${v}`;
-
-        if (signature.length < 132) {
-          throw new Error('Signature too short');
-        }
-
-        if (signature.length % 2 !== 0) {
-          signature = '0x0' + signature.slice(2);
-        }
-
-        resolve(signature);
-      } catch (err) {
-        reject(err);
-      }
-    });
-
-    proc.on('error', (err) => {
-      clearTimeout(timeoutId);
-      cleanup();
-      reject(err);
-    });
-  });
+  const sigBytes = await activeSigner.sign(Buffer.from(msgHash, 'hex'));
+  return ethers.hexlify(sigBytes);
 };
 
 // ============ Express App ============

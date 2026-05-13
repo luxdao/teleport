@@ -322,6 +322,37 @@ Secure MPC signing with:
 4. **Process management**: Timeout and cleanup
 5. **Graceful shutdown**: SIGTERM handling
 
+### Pluggable threshold-signer bus (mpc/src/signers/)
+
+`MPC_SCHEME` env var selects the signer; default `ecdsa` is byte-identical
+to the legacy GG18 path. Each scheme exposes `policyId()` for the
+`StrictPQProfileGate` to consult.
+
+| MPC_SCHEME       | policyId                          | Implementation                          |
+|------------------|-----------------------------------|-----------------------------------------|
+| `ecdsa`          | `ECDSA-SECP256K1-GG18`            | spawn(gg18_sign_client) — existing flow |
+| `cggmp21`        | `ECDSA-SECP256K1-CGGMP21`         | Stub — TODO pick @pier-wallet/mpc-ecdsa-wasm or @leo-003/cggmp-wasm |
+| `frost`          | `SCHNORR-SECP256K1-FROST-RFC9591` | `@noble/curves` `secp256k1_FROST` (real) |
+| `pulsar`         | `PULSAR-M-LWE-FIPS204T`           | JSON-RPC client → luxfi/pulsar daemon   |
+| `corona`         | `CORONA-R-LWE-RINGTAIL`           | JSON-RPC client → luxfi/corona daemon   |
+| `double-lattice` | `DOUBLE-LATTICE-PULSAR+CORONA`    | Composition: u32_be(len)‖pulsar‖corona  |
+
+Adding a scheme = one file in `mpc/src/signers/` + one case in the
+registry (`signers/index.ts`). All schemes implement the same
+`ThresholdSigner` interface (`sign`, `verify`, `keygenInit/Round/Finish`).
+
+Daemon RPC surface required for `pulsar` / `corona`:
+
+```
+pulsar.keygen { threshold, participants } -> { publicKey, shares: [hex] }
+pulsar.sign   { messageHex, pubKeyHex }   -> { signatureHex }
+pulsar.verify { messageHex, signatureHex, pubKeyHex } -> { ok }
+```
+(same shape under the `corona.*` namespace). Neither daemon currently
+exposes this surface — `pulsar/ref/go/cmd/genkat` and
+`corona/cmd/*_oracle/` are vector generators, not long-running services.
+Follow-up: ship `pulsard` / `coronad` with the above JSON-RPC methods.
+
 ## Configuration
 
 ### api/settings.json
