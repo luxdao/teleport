@@ -8,7 +8,7 @@ import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "./IBridgeToken.sol";
 import "./interfaces/IWarp2Verifier.sol";
 import "./interfaces/IVerifier.sol";
-import "./interfaces/IP3QVerifier.sol";
+import "@luxfi/p3q-evm/src/IP3QVerifier.sol";
 import "./StrictPQProfileGate.sol";
 
 /// @title BridgeV2

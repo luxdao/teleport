@@ -346,6 +346,9 @@ importers:
 
   contracts:
     dependencies:
+      '@luxfi/p3q-evm':
+        specifier: file:../../p3q/contracts
+        version: file:../p3q/contracts
       '@openzeppelin/contracts':
         specifier: ^5.2.0
         version: 5.4.0
@@ -17771,6 +17774,11 @@ packages:
       immer: 9.0.21
       react: 18.0.0
       use-sync-external-store: 1.6.0(react@18.0.0)
+    dev: false
+
+  file:../p3q/contracts:
+    resolution: {directory: ../p3q/contracts, type: directory}
+    name: '@luxfi/p3q-evm'
     dev: false
 
   github.com/ethereumjs/ethereumjs-abi/ee3994657fa7a427238e6ba92a84d0b529bbcde0:
