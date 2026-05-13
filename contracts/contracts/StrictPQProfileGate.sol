@@ -31,14 +31,22 @@ library StrictPQProfileGate {
         PQProfileIDs.POLICY_PLONK_BN254;
     bytes32 internal constant POLICY_KZG_BLS12381 =
         PQProfileIDs.POLICY_KZG_BLS12381;
+    bytes32 internal constant POLICY_STARK_FRI_SHA3_PQ =
+        PQProfileIDs.POLICY_STARK_FRI_SHA3_PQ;
+    bytes32 internal constant POLICY_MLDSA65_FIPS204 =
+        PQProfileIDs.POLICY_MLDSA65_FIPS204;
 
     error VerifierRefusedUnderStrictPQ(bytes32 profile, bytes32 policy);
     error UnknownProfile(bytes32 profile);
+    error VerifierUnsetUnderStrictPQ(bytes32 profile);
 
-    /// @notice Refuses `verifier` if the active profile is strict-PQ
-    ///         and the verifier's policy is BN254 / BLS12-381 family.
+    /// @notice Refuses `verifier` unless its policy is in the strict-PQ
+    ///         allow-list (STARK/FRI/SHA-3 PQ or ML-DSA-65 FIPS-204).
     ///         No-ops under PROFILE_CLASSICAL_COMPAT.
-    /// @dev    Pure check — does not call into the verifier.
+    /// @dev    Allow-list (not deny-list). A spoofed verifier returning
+    ///         an unknown bytes32 from `policyId()` is refused. The zero
+    ///         address is refused under strict-PQ — an unset slot is a
+    ///         silent no-op and that's exactly the attack we close here.
     function refuseUnderStrictPQ(bytes32 profile, IVerifier verifier)
         internal
         view
@@ -49,11 +57,13 @@ library StrictPQProfileGate {
         if (profile != PROFILE_QUASAR_STRICT_PQ) {
             revert UnknownProfile(profile);
         }
+        if (address(verifier) == address(0)) {
+            revert VerifierUnsetUnderStrictPQ(profile);
+        }
         bytes32 policy = verifier.policyId();
         if (
-            policy == POLICY_GROTH16_BN254 ||
-            policy == POLICY_PLONK_BN254 ||
-            policy == POLICY_KZG_BLS12381
+            policy != POLICY_STARK_FRI_SHA3_PQ &&
+            policy != POLICY_MLDSA65_FIPS204
         ) {
             revert VerifierRefusedUnderStrictPQ(profile, policy);
         }

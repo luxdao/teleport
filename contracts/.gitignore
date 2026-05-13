@@ -5,6 +5,10 @@ node_modules
 /cache
 /artifacts
 
+# Artifact-snapshot sandbox (used by the production artifact set test)
+/.artifact-snapshot
+/.hardhat.snapshot.*.config.cjs
+
 # TypeChain files
 /typechain
 /typechain-types
