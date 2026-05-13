@@ -17,9 +17,22 @@ dotenv.config();
 // is test-only. The gate is the env var; production CI/CD never sets it.
 // This closes Red HIGH #8: `MockVerifier(POLICY_STARK_FRI_SHA3_PQ)` (spoofed
 // policy id, accepts any input) no longer ships in deployment artifacts.
+//
+// Red round 5 finding B6 (LOW): the previous gate accepted ANY truthy
+// `npm_lifecycle_event === "test"` — including the parent-monorepo case
+// of `pnpm -w test` propagating that env into a `pnpm --filter ...
+// hardhat compile` child. A production CI step running inside the same
+// shell would silently include test contracts in the artifact set.
+//
+// Positive override `HARDHAT_PRODUCTION_BUILD=1` always WINS — it forces
+// exclusion regardless of `HARDHAT_INCLUDE_TEST_CONTRACTS` or
+// `npm_lifecycle_event`. Deploy CI/CD MUST set this env. See
+// `contracts/README.md` (Production builds section).
+const PRODUCTION_BUILD = process.env.HARDHAT_PRODUCTION_BUILD === "1";
 const INCLUDE_TEST_CONTRACTS =
-  process.env.HARDHAT_INCLUDE_TEST_CONTRACTS === "1" ||
-  process.env.npm_lifecycle_event === "test";
+  !PRODUCTION_BUILD &&
+  (process.env.HARDHAT_INCLUDE_TEST_CONTRACTS === "1" ||
+    process.env.npm_lifecycle_event === "test");
 
 subtask(TASK_COMPILE_SOLIDITY_GET_SOURCE_PATHS).setAction(
   async (_args, _hre, runSuper) => {

@@ -89,6 +89,26 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     ///         verifier ships post-`luxfi/p3q` audit.
     IP3QVerifier public p3qVerifier;
 
+    /// @notice EXTCODEHASH allow-list for verifier contracts installed
+    ///         into the strict-PQ slots. Defence-in-depth on top of the
+    ///         `policyId()` allow-list (Section C residual, Red round 5):
+    ///         a spoofed verifier with `policyId() == POLICY_STARK_FRI_SHA3_PQ`
+    ///         but `verify()` returning `true` for any input would still
+    ///         pass the policy-id check. The code-hash gate refuses to
+    ///         install ANY verifier whose deployed bytecode hash is not
+    ///         pre-allowed by `DEFAULT_ADMIN_ROLE` (multi-sig + timelock).
+    ///
+    ///         Role split:
+    ///           - `DEFAULT_ADMIN_ROLE` (multi-sig + timelock): can add /
+    ///             remove code hashes via `setAllowedVerifierCodeHash`.
+    ///           - `ADMIN_ROLE` (operations key): can call
+    ///             `setActiveProfile` / `setP3QVerifier`, but every
+    ///             install under strict-PQ MUST refer to a pre-allowed
+    ///             code hash. A compromised `ADMIN_ROLE` cannot install
+    ///             a "true-returning" verifier — only swap among
+    ///             already-vetted ones.
+    mapping(bytes32 => bool) public allowedVerifierCodeHashes;
+
     // ─── Structs ──────────────────────────────────────────────────
     struct BurnRequest {
         address token;
@@ -135,6 +155,7 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     event FeeConfigUpdated(address indexed recipient, uint256 rate);
     event ProfileUpdated(bytes32 indexed profile, address indexed verifier);
     event P3QVerifierUpdated(address indexed verifier);
+    event VerifierCodeHashAllowed(bytes32 indexed codeHash, bool allowed);
 
     // ─── Errors ───────────────────────────────────────────────────
     error TokenNotAllowed(address token);
@@ -150,6 +171,7 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     error InvalidFeeRecipient();
     error P3QProofRejected();
     error P3QVerifierUnset();
+    error VerifierCodeHashNotAllowlisted(bytes32 codeHash);
 
     constructor(
         address _admin,
@@ -404,6 +426,18 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
             ) {
                 revert StrictPQProfileGate.VerifierRefusedUnderStrictPQ(_profile, policy);
             }
+            // Defence-in-depth: EXTCODEHASH allow-list. Section C
+            // residual (Red round 5) — a spoofed verifier whose
+            // `policyId()` returns POLICY_STARK_FRI_SHA3_PQ but whose
+            // `verify()` returns true for any input would still pass
+            // the policy-id check above. The code-hash gate refuses
+            // install unless DEFAULT_ADMIN_ROLE (multi-sig + timelock)
+            // has pre-allowed this exact bytecode.
+            bytes32 ch;
+            assembly { ch := extcodehash(_verifier) }
+            if (!allowedVerifierCodeHashes[ch]) {
+                revert VerifierCodeHashNotAllowlisted(ch);
+            }
         }
         activeProfile  = _profile;
         activeVerifier = IVerifier(_verifier);
@@ -427,9 +461,35 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
                     policy
                 );
             }
+            // Same EXTCODEHASH allow-list as setActiveProfile. A
+            // spoofed P3Q verifier whose `policyId()` returns
+            // POLICY_STARK_FRI_SHA3_PQ but whose `verify()` returns
+            // true for any input cannot be installed without
+            // DEFAULT_ADMIN_ROLE first allow-listing its code hash.
+            bytes32 ch;
+            assembly { ch := extcodehash(_p3qVerifier) }
+            if (!allowedVerifierCodeHashes[ch]) {
+                revert VerifierCodeHashNotAllowlisted(ch);
+            }
         }
         p3qVerifier = IP3QVerifier(_p3qVerifier);
         emit P3QVerifierUpdated(_p3qVerifier);
+    }
+
+    /// @notice Allow / disallow a verifier-contract bytecode hash for
+    ///         strict-PQ install. Restricted to `DEFAULT_ADMIN_ROLE`
+    ///         (multi-sig + timelock) — distinct from `ADMIN_ROLE`
+    ///         which can only swap among already-allowed code hashes.
+    /// @dev    Section C residual fix (Red round 5). Compromising the
+    ///         operations key (`ADMIN_ROLE`) no longer means installing
+    ///         a "true-returning" verifier — only the timelocked
+    ///         governance role can extend the allow-list. Gas cost:
+    ///         ~5k for the SSTORE plus one event.
+    function setAllowedVerifierCodeHash(bytes32 codeHash, bool allowed)
+        external onlyRole(DEFAULT_ADMIN_ROLE)
+    {
+        allowedVerifierCodeHashes[codeHash] = allowed;
+        emit VerifierCodeHashAllowed(codeHash, allowed);
     }
 
     function setFeeConfig(address _feeRecipient, uint256 _feeRate)
