@@ -76,3 +76,32 @@ export function unhex(s: string): Uint8Array {
   const h = s.startsWith('0x') ? s.slice(2) : s;
   return new Uint8Array(Buffer.from(h, 'hex'));
 }
+
+/**
+ * Default daemon URL for every TS threshold signer.
+ *
+ * Single source of truth: the daemon is luxfi/mpc's production mpcd
+ * binary, which embeds luxfi/threshold/pkg/thresholdd (six schemes:
+ * cggmp21 / frost / pulsar / corona / bls / doerner) on its
+ * --threshold-listen flag. Default bind is 127.0.0.1:7300 — loopback
+ * IPC; production traffic enters via the cluster ingress.
+ *
+ * Env vars (first non-empty wins):
+ *   MPCD_URL              — canonical; set this in new deployments.
+ *   THRESHOLD_DAEMON_URL  — pre-consolidation alias kept for back-compat
+ *                           with the standalone thresholdd CLI.
+ *
+ * Fallback: http://127.0.0.1:7300.
+ */
+export function defaultMpcdUrl(): string {
+  return (
+    process.env.MPCD_URL ??
+    process.env.THRESHOLD_DAEMON_URL ??
+    'http://127.0.0.1:7300'
+  );
+}
+
+/** Default HTTP transport built from defaultMpcdUrl(). */
+export function defaultMpcdTransport(): RpcTransport {
+  return { kind: 'http', url: defaultMpcdUrl() };
+}

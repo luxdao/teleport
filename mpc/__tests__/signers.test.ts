@@ -29,9 +29,43 @@ import {
   CoronaSigner,
   DoubleLatticeSigner,
 } from '../src/signers';
-import { RpcRequest, RpcTransport } from '../src/signers/rpc';
+import { RpcRequest, RpcTransport, defaultMpcdUrl } from '../src/signers/rpc';
 
 const msg = (b: number) => new Uint8Array(32).fill(b);
+
+describe('defaultMpcdUrl (env precedence)', () => {
+  // Decomplecting check: MPCD_URL is the canonical env var; the legacy
+  // THRESHOLD_DAEMON_URL is a back-compat alias that ranks BELOW the
+  // canonical name but ABOVE the loopback default. The signer wrappers
+  // all share this single resolver.
+  const saved = {
+    MPCD_URL: process.env.MPCD_URL,
+    THRESHOLD_DAEMON_URL: process.env.THRESHOLD_DAEMON_URL,
+  };
+  afterEach(() => {
+    // process.env coerces assignments to strings; explicit delete is
+    // the only way to restore "unset" state.
+    if (saved.MPCD_URL === undefined) delete process.env.MPCD_URL;
+    else process.env.MPCD_URL = saved.MPCD_URL;
+    if (saved.THRESHOLD_DAEMON_URL === undefined) delete process.env.THRESHOLD_DAEMON_URL;
+    else process.env.THRESHOLD_DAEMON_URL = saved.THRESHOLD_DAEMON_URL;
+  });
+  it('falls back to loopback when nothing is set', () => {
+    delete process.env.MPCD_URL;
+    delete process.env.THRESHOLD_DAEMON_URL;
+    expect(defaultMpcdUrl()).toBe('http://127.0.0.1:7300');
+  });
+  it('prefers MPCD_URL when set', () => {
+    process.env.MPCD_URL = 'http://mpcd.lux.local:9000';
+    process.env.THRESHOLD_DAEMON_URL = 'http://thresholdd.lux.local:7300';
+    expect(defaultMpcdUrl()).toBe('http://mpcd.lux.local:9000');
+  });
+  it('falls back to THRESHOLD_DAEMON_URL when MPCD_URL is unset', () => {
+    delete process.env.MPCD_URL;
+    process.env.THRESHOLD_DAEMON_URL = 'http://thresholdd.lux.local:7300';
+    expect(defaultMpcdUrl()).toBe('http://thresholdd.lux.local:7300');
+  });
+});
 
 describe('registry', () => {
   it('lists all six schemes', () => {
@@ -43,21 +77,41 @@ describe('registry', () => {
     }
   });
 
-  it('rejects unknown MPC_SCHEME explicitly', () => {
-    expect(() => resolveSchemeFromEnv({ MPC_SCHEME: 'bogus' } as never)).toThrow(
-      /is not one of/,
-    );
+  it('rejects unknown MPC_SCHEME explicitly (with LUX_PROFILE set)', () => {
+    expect(() =>
+      resolveSchemeFromEnv({
+        LUX_PROFILE: 'classical-compat',
+        MPC_SCHEME: 'bogus',
+      } as never),
+    ).toThrow(/is not one of/);
   });
 
-  it('defaults to ecdsa when neither LUX_PROFILE nor MPC_SCHEME is set', () => {
-    expect(resolveSchemeFromEnv({} as never)).toBe('ecdsa');
+  it('throws when LUX_PROFILE is unset (no silent ECDSA fallback)', () => {
+    // Red HIGH #4: missing env config used to mean classical signing on
+    // a strict-PQ deployment. Fail-closed: require explicit LUX_PROFILE.
+    expect(() => resolveSchemeFromEnv({} as never)).toThrow(/LUX_PROFILE must be set/);
+    expect(() => resolveSchemeFromEnv({ MPC_SCHEME: 'ecdsa' } as never)).toThrow(
+      /LUX_PROFILE must be set/,
+    );
+    expect(() =>
+      resolveSchemeFromEnv({ MPC_SCHEME: 'double-lattice' } as never),
+    ).toThrow(/LUX_PROFILE must be set/);
   });
 
-  it('accepts every valid name case-insensitively (after trim)', () => {
-    expect(resolveSchemeFromEnv({ MPC_SCHEME: '  FROST  ' } as never)).toBe('frost');
-    expect(resolveSchemeFromEnv({ MPC_SCHEME: 'Double-Lattice' } as never)).toBe(
-      'double-lattice',
-    );
+  it('accepts every valid name case-insensitively (after trim) with profile set', () => {
+    expect(
+      resolveSchemeFromEnv({
+        LUX_PROFILE: 'classical-compat',
+        MPC_SCHEME: '  FROST  ',
+      } as never),
+    ).toBe('frost');
+    // double-lattice is PQ so pair it with strict-PQ.
+    expect(
+      resolveSchemeFromEnv({
+        LUX_PROFILE: 'quasar-strict-pq',
+        MPC_SCHEME: 'Double-Lattice',
+      } as never),
+    ).toBe('double-lattice');
   });
 });
 
@@ -90,28 +144,61 @@ describe('LUX_PROFILE → MPC_SCHEME derivation', () => {
     ).toThrow(/incompatible/);
   });
 
+  it('LUX_PROFILE=classical-compat + PQ MPC_SCHEME throws clear error (symmetric)', () => {
+    // Red HIGH #4 second leg: under classical-compat a PQ scheme used to
+    // be silently accepted. Symmetric refusal now closes that gap.
+    for (const scheme of ['pulsar', 'corona', 'double-lattice']) {
+      expect(() =>
+        resolveSchemeFromEnv({
+          LUX_PROFILE: 'classical-compat',
+          MPC_SCHEME: scheme,
+        } as never),
+      ).toThrow(/incompatible/);
+    }
+  });
+
+  it('LUX_PROFILE=classical-compat accepts classical schemes (ecdsa/cggmp21/frost)', () => {
+    for (const scheme of ['ecdsa', 'cggmp21', 'frost']) {
+      expect(
+        resolveSchemeFromEnv({
+          LUX_PROFILE: 'classical-compat',
+          MPC_SCHEME: scheme,
+        } as never),
+      ).toBe(scheme);
+    }
+  });
+
   it('LUX_PROFILE bogus throws explicit error', () => {
     expect(() => resolveSchemeFromEnv({ LUX_PROFILE: 'bogus' } as never)).toThrow(
       /is not one of/,
     );
   });
 
-  it('legacy MPC_SCHEME-only emits deprecation warning', () => {
+  it('LUX_PROFILE=hybrid permits any valid scheme and warns', () => {
     const spy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      expect(resolveSchemeFromEnv({ MPC_SCHEME: 'frost' } as never)).toBe('frost');
-      expect(spy).toHaveBeenCalledWith(
-        expect.stringContaining('MPC_SCHEME without LUX_PROFILE is deprecated'),
-      );
+      // Default scheme under hybrid is ecdsa.
+      expect(resolveSchemeFromEnv({ LUX_PROFILE: 'hybrid' } as never)).toBe('ecdsa');
+      expect(spy).toHaveBeenCalledWith(expect.stringContaining("scheme='ecdsa'"));
+      spy.mockClear();
+      // Explicit override accepted.
+      expect(
+        resolveSchemeFromEnv({
+          LUX_PROFILE: 'hybrid',
+          MPC_SCHEME: 'pulsar',
+        } as never),
+      ).toBe('pulsar');
+      expect(spy).toHaveBeenCalledWith(expect.stringContaining("scheme='pulsar'"));
     } finally {
       spy.mockRestore();
     }
   });
 
-  it('LUX_PROFILE set silences the deprecation warning', () => {
+  it('non-hybrid profiles do NOT emit the hybrid warning', () => {
     const spy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       resolveSchemeFromEnv({ LUX_PROFILE: 'classical-compat', MPC_SCHEME: 'frost' } as never);
+      resolveSchemeFromEnv({ LUX_PROFILE: 'quasar-strict-pq' } as never);
       expect(spy).not.toHaveBeenCalled();
     } finally {
       spy.mockRestore();
@@ -209,16 +296,58 @@ describe('frost signer (RFC 9591, secp256k1)', () => {
   });
 });
 
-describe('cggmp21 signer (stub — waiting on lib choice)', () => {
-  const s = new Cggmp21Signer({ threshold: 2, participants: 3 });
+describe('cggmp21 signer (JSON-RPC wire client → mpcd)', () => {
+  // Mock the mpcd-embedded threshold dispatcher for wire-format assertions.
+  function makeMock(): {
+    transport: RpcTransport;
+    calls: RpcRequest[];
+  } {
+    const calls: RpcRequest[] = [];
+    const pkBytes = Buffer.from('aa'.repeat(33), 'hex'); // 33-byte compressed sec
+    const transport: RpcTransport = {
+      kind: 'inproc',
+      handle: async (req) => {
+        calls.push(req);
+        const p = req.params as Record<string, string>;
+        if (req.method === 'cggmp21.keygen') {
+          return { publicKey: pkBytes.toString('hex'), shares: ['aa', 'bb'] };
+        }
+        if (req.method === 'cggmp21.sign') {
+          return { signatureHex: '01' + p.messageHex.slice(0, 30) };
+        }
+        if (req.method === 'cggmp21.verify') {
+          const ok =
+            p.signatureHex.startsWith('01') &&
+            p.signatureHex.slice(2) === p.messageHex.slice(0, 30) &&
+            p.pubKeyHex === pkBytes.toString('hex');
+          return { ok };
+        }
+        throw new Error('unknown rpc method: ' + req.method);
+      },
+    };
+    return { transport, calls };
+  }
 
   it('reports scheme and policyId', () => {
+    const s = new Cggmp21Signer({});
     expect(s.scheme).toBe('cggmp21');
     expect(s.policyId).toBe('ECDSA-SECP256K1-CGGMP21');
   });
 
-  it('sign throws an explicit unimplemented error (no silent fallback)', async () => {
-    await expect(s.sign(msg(1))).rejects.toThrow(/not wired/);
+  it('signs and verifies via mocked daemon', async () => {
+    const { transport, calls } = makeMock();
+    const s = new Cggmp21Signer({ transport });
+    await s.keygenInit({ threshold: 2, participants: 3 });
+    const m = msg(0xc1);
+    const sig = await s.sign(m);
+    expect(await s.verify(m, sig)).toBe(true);
+    // Forgery
+    const m2 = msg(0xc2);
+    expect(await s.verify(m2, sig)).toBe(false);
+    // Wire format assertions
+    expect(calls[0].method).toBe('cggmp21.keygen');
+    expect(calls[1].method).toBe('cggmp21.sign');
+    expect(calls[2].method).toBe('cggmp21.verify');
   });
 });
 

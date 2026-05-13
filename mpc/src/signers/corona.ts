@@ -1,11 +1,14 @@
 /**
  * Corona (R-LWE / Corona threshold) signer.
  *
- * Corona lives in github.com/luxfi/corona (Go). It ships per-round
- * oracles under cmd/sign_oracle, cmd/dkg_oracle, etc., suitable for
- * vector generation. A long-running JSON-RPC daemon does NOT yet exist;
- * this TS module is the canonical client and defines the wire surface
- * a daemon must expose:
+ * Corona is wired through luxfi/mpc's production daemon `mpcd`, which
+ * embeds the threshold dispatcher (luxfi/threshold/pkg/thresholdd) on
+ * its --threshold-listen port. The dispatcher binds the Corona
+ * kernel (luxfi/corona/threshold) into a JSON-RPC 2.0 surface
+ * shared with pulsar / cggmp21 / frost / bls. Default endpoint is
+ * 127.0.0.1:7300 (process-local IPC).
+ *
+ * Methods (matched by daemon's coronaScheme):
  *
  *   corona.keygen   { threshold, participants }
  *                   -> { publicKey, shares: [hex...] }
@@ -14,9 +17,7 @@
  *   corona.verify   { messageHex, signatureHex, pubKeyHex }
  *                   -> { ok: boolean }
  *
- * Follow-up: corona/cmd/coronad (or similar) needs to expose this
- * surface. Tests run against an inproc mock daemon to lock the wire
- * format.
+ * Tests inject an inproc transport to mock the daemon.
  */
 
 import {
@@ -24,10 +25,11 @@ import {
   KeygenOutput,
   POLICY_ID,
 } from './ThresholdSigner';
-import { RpcClient, RpcTransport, hex, unhex } from './rpc';
+import { RpcClient, RpcTransport, hex, unhex, defaultMpcdTransport } from './rpc';
 
 export interface CoronaConfig {
-  transport: RpcTransport;
+  /** Optional explicit transport. Defaults to defaultMpcdTransport(). */
+  transport?: RpcTransport;
   publicKey?: Uint8Array;
 }
 
@@ -38,8 +40,8 @@ export class CoronaSigner implements ThresholdSigner {
   private boundPk?: Uint8Array;
   private lastShares?: Uint8Array[];
 
-  constructor(cfg: CoronaConfig) {
-    this.rpc = new RpcClient(cfg.transport);
+  constructor(cfg: CoronaConfig = {}) {
+    this.rpc = new RpcClient(cfg.transport ?? defaultMpcdTransport());
     this.boundPk = cfg.publicKey;
   }
 

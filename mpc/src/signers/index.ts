@@ -79,71 +79,106 @@ function isLuxProfile(s: string): s is LuxProfile {
 }
 
 /**
- * Resolve `LUX_PROFILE` (preferred) then fall back to legacy
- * `MPC_SCHEME` (with a deprecation warning).
+ * The PQ schemes — the only schemes admissible under
+ * `LUX_PROFILE=quasar-strict-pq`. Symmetric refusal: a deployment that
+ * declares classical-compat MUST NOT silently pick up a PQ scheme,
+ * because operators rely on the profile to predict the wire format.
+ */
+const PQ_SCHEMES: ReadonlySet<SchemeName> = new Set([
+  'pulsar',
+  'corona',
+  'double-lattice',
+]);
+
+/**
+ * Resolve `LUX_PROFILE` (required) and optional `MPC_SCHEME`.
  *
- * Precedence:
- *   1. LUX_PROFILE set: derives default scheme (quasar-strict-pq →
- *      'double-lattice'; classical-compat / hybrid → 'ecdsa'). If
- *      MPC_SCHEME is ALSO set, it must be compatible with the profile
- *      (e.g. strict-PQ + classical scheme = explicit error). MPC_SCHEME
- *      otherwise overrides within the compatible set (e.g. strict-PQ +
- *      'pulsar' is fine).
- *   2. LUX_PROFILE unset, MPC_SCHEME set: legacy path, no warning.
- *   3. Neither set: default 'ecdsa'.
+ * Fail-closed contract — there is no implicit default:
  *
- * Throws on unknown values rather than silently falling back, per Lux
- * PHILOSOPHY: explicit errors at boundaries.
+ *   1. `LUX_PROFILE` MUST be set. If unset, throw. There is no longer
+ *      a "silent ECDSA" fallback (Red HIGH #4: missing env config used
+ *      to mean classical signing on a strict-PQ deployment).
+ *   2. `LUX_PROFILE=quasar-strict-pq`:
+ *        - default scheme: `double-lattice`
+ *        - explicit `MPC_SCHEME` must be in `{pulsar, corona, double-lattice}`
+ *      A classical `MPC_SCHEME` (ecdsa/cggmp21/frost) under strict-PQ
+ *      throws — the existing rule.
+ *   3. `LUX_PROFILE=classical-compat`:
+ *        - default scheme: `ecdsa`
+ *        - explicit `MPC_SCHEME` must be classical (ecdsa/cggmp21/frost).
+ *      A PQ `MPC_SCHEME` (pulsar/corona/double-lattice) under
+ *      classical-compat throws — symmetric to the strict-PQ rule.
+ *   4. `LUX_PROFILE=hybrid`:
+ *        - any valid `MPC_SCHEME` accepted.
+ *        - default scheme: `ecdsa` (back-compat with deployments that
+ *          set LUX_PROFILE=hybrid + omit MPC_SCHEME).
+ *        - the chosen scheme is logged at WARN so deployments auditing
+ *          their wire format can detect the choice.
+ *
+ * Throws on any unknown / invalid value rather than silently falling
+ * back, per Lux PHILOSOPHY: explicit errors at boundaries.
  */
 export function resolveSchemeFromEnv(env: NodeJS.ProcessEnv = process.env): SchemeName {
   const rawProfile = env.LUX_PROFILE?.toLowerCase().trim();
   const rawScheme = env.MPC_SCHEME?.toLowerCase().trim();
 
-  if (rawProfile) {
-    if (!isLuxProfile(rawProfile)) {
-      throw new Error(
-        `LUX_PROFILE='${rawProfile}' is not one of: ${VALID_PROFILES.join(', ')}`,
-      );
-    }
-    const profileDefault: SchemeName =
-      rawProfile === 'quasar-strict-pq' ? 'double-lattice' : 'ecdsa';
-
-    if (!rawScheme) return profileDefault;
-
-    if (!isSchemeName(rawScheme)) {
-      throw new Error(
-        `MPC_SCHEME='${rawScheme}' is not one of: ${VALID_SCHEMES.join(', ')}`,
-      );
-    }
-    // Compatibility check: strict-PQ refuses classical schemes.
-    if (rawProfile === 'quasar-strict-pq') {
-      const pqOk = rawScheme === 'pulsar' || rawScheme === 'corona' || rawScheme === 'double-lattice';
-      if (!pqOk) {
-        throw new Error(
-          `LUX_PROFILE='quasar-strict-pq' incompatible with MPC_SCHEME='${rawScheme}'. ` +
-            `Use one of: pulsar, corona, double-lattice (or unset MPC_SCHEME for default 'double-lattice').`,
-        );
-      }
-    }
-    return rawScheme;
-  }
-
-  if (rawScheme !== undefined) {
-    // eslint-disable-next-line no-console
-    console.warn(
-      "[lux-profile] MPC_SCHEME without LUX_PROFILE is deprecated. " +
-        "Set LUX_PROFILE=quasar-strict-pq|classical-compat|hybrid instead. " +
-        "Legacy MPC_SCHEME still honored for back-compat.",
+  if (!rawProfile) {
+    throw new Error(
+      "LUX_PROFILE must be set: quasar-strict-pq | classical-compat | hybrid. " +
+        "There is no implicit default — the profile chooses the on-the-wire " +
+        "signature scheme and the on-chain admissibility gate; an unset " +
+        "profile used to mean silent ECDSA, which downgraded strict-PQ " +
+        "deployments. Set LUX_PROFILE explicitly.",
     );
-    if (!isSchemeName(rawScheme)) {
-      throw new Error(
-        `MPC_SCHEME='${rawScheme}' is not one of: ${VALID_SCHEMES.join(', ')}`,
-      );
-    }
-    return rawScheme;
+  }
+  if (!isLuxProfile(rawProfile)) {
+    throw new Error(
+      `LUX_PROFILE='${rawProfile}' is not one of: ${VALID_PROFILES.join(', ')}`,
+    );
   }
 
-  return 'ecdsa';
+  // Validate MPC_SCHEME (if set) eagerly so we don't pick up profile
+  // defaults while a bad MPC_SCHEME hides in the env.
+  if (rawScheme !== undefined && !isSchemeName(rawScheme)) {
+    throw new Error(
+      `MPC_SCHEME='${rawScheme}' is not one of: ${VALID_SCHEMES.join(', ')}`,
+    );
+  }
+  const scheme: SchemeName | undefined = rawScheme as SchemeName | undefined;
+
+  if (rawProfile === 'quasar-strict-pq') {
+    if (scheme === undefined) return 'double-lattice';
+    if (!PQ_SCHEMES.has(scheme)) {
+      throw new Error(
+        `LUX_PROFILE='quasar-strict-pq' incompatible with MPC_SCHEME='${scheme}'. ` +
+          `Use one of: pulsar, corona, double-lattice (or unset MPC_SCHEME for default 'double-lattice').`,
+      );
+    }
+    return scheme;
+  }
+
+  if (rawProfile === 'classical-compat') {
+    if (scheme === undefined) return 'ecdsa';
+    if (PQ_SCHEMES.has(scheme)) {
+      throw new Error(
+        `LUX_PROFILE='classical-compat' incompatible with MPC_SCHEME='${scheme}'. ` +
+          `Use one of: ecdsa, cggmp21, frost (or unset MPC_SCHEME for default 'ecdsa'). ` +
+          `If you want a PQ scheme, set LUX_PROFILE=quasar-strict-pq or LUX_PROFILE=hybrid.`,
+      );
+    }
+    return scheme;
+  }
+
+  // rawProfile === 'hybrid'. Permissive on scheme by design — hybrid is
+  // "classical + PQ in parallel" and any single scheme is admissible.
+  // Log at WARN so deployment audits can pin down the actual wire format.
+  const chosen: SchemeName = scheme ?? 'ecdsa';
+  // eslint-disable-next-line no-console
+  console.warn(
+    `[lux-profile] LUX_PROFILE=hybrid: MPC scheme='${chosen}'. ` +
+      `Hybrid permits any scheme; audit your deployment if you expected a specific one.`,
+  );
+  return chosen;
 }
 
 /**
