@@ -372,9 +372,18 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     }
 
     /// @notice Set the active end-to-end profile and the ZK-proof slot
-    ///         verifier that StrictPQProfileGate guards. Pass
-    ///         `address(0)` for `_verifier` to disable the slot
-    ///         (gate becomes no-op even under strict-PQ).
+    ///         verifier that StrictPQProfileGate guards.
+    /// @dev    Under classical-compat: any verifier (or `address(0)` to
+    ///         leave the slot empty) is admissible. The gate is a no-op
+    ///         in that profile.
+    /// @dev    Under strict-PQ: the verifier MUST be a real contract
+    ///         AND its `policyId()` MUST be in the canonical PQ
+    ///         allow-list (STARK/FRI/SHA-3 PQ or ML-DSA-65 FIPS-204).
+    ///         A spoofed verifier returning an unknown bytes32 is
+    ///         refused at install time — admin cannot accidentally (or
+    ///         maliciously) point the slot at a non-PQ backend, and
+    ///         `address(0)` is refused so the slot can never silently
+    ///         become a no-op while strict-PQ is active.
     function setActiveProfile(bytes32 _profile, address _verifier)
         external onlyRole(ADMIN_ROLE)
     {
@@ -384,15 +393,41 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
         ) {
             revert StrictPQProfileGate.UnknownProfile(_profile);
         }
+        if (_profile == StrictPQProfileGate.PROFILE_QUASAR_STRICT_PQ) {
+            if (_verifier == address(0)) {
+                revert StrictPQProfileGate.VerifierUnsetUnderStrictPQ(_profile);
+            }
+            bytes32 policy = IPolicyId(_verifier).policyId();
+            if (
+                policy != StrictPQProfileGate.POLICY_STARK_FRI_SHA3_PQ &&
+                policy != StrictPQProfileGate.POLICY_MLDSA65_FIPS204
+            ) {
+                revert StrictPQProfileGate.VerifierRefusedUnderStrictPQ(_profile, policy);
+            }
+        }
         activeProfile  = _profile;
         activeVerifier = IVerifier(_verifier);
         emit ProfileUpdated(_profile, _verifier);
     }
 
-    /// @notice Set the P3Q verifier used by `claimWithProof`. Pass
-    ///         `address(0)` to require `claimWithProof` callers to
-    ///         configure one before use.
+    /// @notice Set the P3Q verifier used by `claimWithProof`.
+    /// @dev    `address(0)` is permitted and disables `claimWithProof`
+    ///         (subsequent calls revert with `P3QVerifierUnset`). When
+    ///         a non-zero verifier is installed, its `policyId()` MUST
+    ///         be `POLICY_STARK_FRI_SHA3_PQ` — this slot is specifically
+    ///         for STARK/FRI proofs, NOT a general PQ verifier slot.
+    ///         ML-DSA-65 belongs in the envelope cert set, not here. A
+    ///         spoofed-policy verifier is refused at install time.
     function setP3QVerifier(address _p3qVerifier) external onlyRole(ADMIN_ROLE) {
+        if (_p3qVerifier != address(0)) {
+            bytes32 policy = IP3QVerifier(_p3qVerifier).policyId();
+            if (policy != StrictPQProfileGate.POLICY_STARK_FRI_SHA3_PQ) {
+                revert StrictPQProfileGate.VerifierRefusedUnderStrictPQ(
+                    StrictPQProfileGate.PROFILE_QUASAR_STRICT_PQ,
+                    policy
+                );
+            }
+        }
         p3qVerifier = IP3QVerifier(_p3qVerifier);
         emit P3QVerifierUpdated(_p3qVerifier);
     }
