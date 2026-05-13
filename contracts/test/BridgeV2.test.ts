@@ -106,6 +106,24 @@ async function deployFixture() {
 
   await warp2.connect(admin).setExpected(messageHash, true);
 
+  // Section C (Red round 5): the strict-PQ slots are now also gated by
+  // an EXTCODEHASH allow-list controlled by DEFAULT_ADMIN_ROLE. The
+  // existing strict-PQ happy-path tests still need to install
+  // `mockStark` and `p3qStub`, so pre-allow their code hashes from the
+  // deployment fixture. `admin` here holds both DEFAULT_ADMIN_ROLE and
+  // ADMIN_ROLE (test config), mirroring a freshly-deployed bridge
+  // where the timelock has not yet rotated keys.
+  const ext = async (addr: string): Promise<string> =>
+    hre.ethers.provider.getCode(addr).then((code) => hre.ethers.keccak256(code));
+  await bridge.connect(admin).setAllowedVerifierCodeHash(
+    await ext(await mockStark.getAddress()),
+    true
+  );
+  await bridge.connect(admin).setAllowedVerifierCodeHash(
+    await ext(await p3qStub.getAddress()),
+    true
+  );
+
   return {
     admin,
     user,
@@ -117,6 +135,7 @@ async function deployFixture() {
     mockStark,
     env,
     c,
+    ext,
   };
 }
 
@@ -256,6 +275,127 @@ describe("BridgeV2 — claimWithProof / P3Q audit gate", function () {
     await bridge.connect(admin).setP3QVerifier(ethers.ZeroAddress);
     await expect(bridge.claimWithProof(env, c, "0x"))
       .to.be.revertedWithCustomError(bridge, "P3QVerifierUnset");
+  });
+});
+
+describe("BridgeV2 — EXTCODEHASH allow-list (Section C, Red round 5)", function () {
+  // Section C residual: a spoofed verifier whose `policyId()` returns
+  // POLICY_STARK_FRI_SHA3_PQ but whose `verify()` returns true for any
+  // input would pass the policy-id check alone. The code-hash gate
+  // refuses to install ANY verifier whose deployed bytecode is not
+  // pre-allowed by DEFAULT_ADMIN_ROLE.
+  it("(i) setActiveProfile refuses STARK-policy verifier with non-allowlisted code", async () => {
+    const { admin, bridge } = await loadFixture(deployFixture);
+
+    // Build a fresh MockVerifier with POLICY_STARK_FRI_SHA3 — its
+    // immutable field embeds the policy id into the runtime bytecode.
+    // Same policy ID, but the test fixture did NOT pre-allow this
+    // exact deployment's code (we deploy a *separate* mock here whose
+    // code hash matches the fixture's `mockStark` ONLY because the
+    // immutable bakes in identically). To assert "not-allowlisted",
+    // we revoke the allow first.
+    const Mock = await hre.ethers.getContractFactory("MockVerifier");
+    const m = await Mock.deploy(POLICY_STARK_FRI_SHA3);
+    await m.waitForDeployment();
+
+    // Compute the code hash and revoke any pre-allow.
+    const code = await hre.ethers.provider.getCode(await m.getAddress());
+    const ch = hre.ethers.keccak256(code);
+    await bridge.connect(admin).setAllowedVerifierCodeHash(ch, false);
+
+    await expect(
+      bridge.connect(admin).setActiveProfile(
+        PROFILE_STRICT_PQ,
+        await m.getAddress()
+      )
+    )
+      .to.be.revertedWithCustomError(bridge, "VerifierCodeHashNotAllowlisted")
+      .withArgs(ch);
+  });
+
+  it("(j) setActiveProfile accepts STARK-policy verifier with allowlisted code", async () => {
+    const { admin, bridge, mockStark } = await loadFixture(deployFixture);
+    // Fixture pre-allowed mockStark's code hash — install must succeed.
+    await expect(
+      bridge.connect(admin).setActiveProfile(
+        PROFILE_STRICT_PQ,
+        await mockStark.getAddress()
+      )
+    ).to.emit(bridge, "ProfileUpdated");
+  });
+
+  it("(k) setP3QVerifier refuses STARK-policy verifier with non-allowlisted code", async () => {
+    const { admin, bridge, p3qStub } = await loadFixture(deployFixture);
+
+    const code = await hre.ethers.provider.getCode(await p3qStub.getAddress());
+    const ch = hre.ethers.keccak256(code);
+    await bridge.connect(admin).setAllowedVerifierCodeHash(ch, false);
+
+    await expect(
+      bridge.connect(admin).setP3QVerifier(await p3qStub.getAddress())
+    )
+      .to.be.revertedWithCustomError(bridge, "VerifierCodeHashNotAllowlisted")
+      .withArgs(ch);
+  });
+
+  it("(l) DEFAULT_ADMIN_ROLE can extend the allow-list", async () => {
+    const { admin, bridge } = await loadFixture(deployFixture);
+
+    const Mock = await hre.ethers.getContractFactory("MockVerifier");
+    const fresh = await Mock.deploy(POLICY_STARK_FRI_SHA3);
+    await fresh.waitForDeployment();
+    const code = await hre.ethers.provider.getCode(await fresh.getAddress());
+    const ch = hre.ethers.keccak256(code);
+
+    // Revoke (in case fixture's pre-allow collided — immutable bakes
+    // policy id into bytecode, so deterministic). Then re-allow and
+    // assert install succeeds.
+    await bridge.connect(admin).setAllowedVerifierCodeHash(ch, false);
+    await expect(
+      bridge.connect(admin).setActiveProfile(
+        PROFILE_STRICT_PQ,
+        await fresh.getAddress()
+      )
+    ).to.be.revertedWithCustomError(bridge, "VerifierCodeHashNotAllowlisted");
+
+    // DEFAULT_ADMIN_ROLE adds the code hash.
+    await expect(
+      bridge.connect(admin).setAllowedVerifierCodeHash(ch, true)
+    )
+      .to.emit(bridge, "VerifierCodeHashAllowed")
+      .withArgs(ch, true);
+
+    // Now install succeeds.
+    await expect(
+      bridge.connect(admin).setActiveProfile(
+        PROFILE_STRICT_PQ,
+        await fresh.getAddress()
+      )
+    ).to.emit(bridge, "ProfileUpdated");
+  });
+
+  it("(m) non-DEFAULT_ADMIN account cannot extend the allow-list", async () => {
+    const { user, bridge } = await loadFixture(deployFixture);
+    const ch = ethers.id("any-bytecode-hash");
+    // `user` is the second signer in the fixture — does NOT hold
+    // DEFAULT_ADMIN_ROLE. OZ AccessControl reverts with
+    // AccessControlUnauthorizedAccount on v5.
+    await expect(
+      bridge.connect(user).setAllowedVerifierCodeHash(ch, true)
+    ).to.be.reverted;
+  });
+
+  it("(n) classical-compat profile install is NOT gated by the allow-list", async () => {
+    const { admin, bridge, mockGroth16 } = await loadFixture(deployFixture);
+    // mockGroth16's code hash is NOT pre-allowed. Under classical-compat
+    // the EXTCODEHASH gate must NOT fire — the test asserts the profile
+    // gate stays scoped to strict-PQ only (decomplected).
+    await expect(
+      bridge.connect(admin).setActiveProfile(
+        PROFILE_CLASSICAL,
+        await mockGroth16.getAddress()
+      )
+    ).to.emit(bridge, "ProfileUpdated");
   });
 });
 
