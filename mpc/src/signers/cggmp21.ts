@@ -1,26 +1,21 @@
 /**
  * CGGMP21 threshold ECDSA signer.
  *
- * STATUS: stub. The literal packages requested in the task spec
- * (@silencelaboratories/cggmp21, @taurushq/cggmp21) do NOT exist on
- * the public npm registry as of 2026-05. The closest available real
- * implementations are:
+ * Backed by luxfi/mpc's production daemon `mpcd`, which embeds the
+ * threshold dispatcher (luxfi/threshold/pkg/thresholdd) on its
+ * --threshold-listen port. The TS module is a thin JSON-RPC 2.0
+ * client; the daemon owns the protocol state (keygen results indexed
+ * by group public-key hex) and runs the in-process CGGMP21 keygen +
+ * sign protocols via luxfi/threshold/protocols/cmp.
  *
- *   - @pier-wallet/mpc-ecdsa-wasm   (Rust→WASM bindings, 0.3.0-rotation.1)
- *   - @leo-003/cggmp-wasm           (Rust→WASM, 0.2.1)
- *   - github.com/taurusgroup/multi-party-sig  (Go reference)
+ * Wire surface (matches the rest of the bus):
  *
- * Wiring any of these requires picking a WASM artifact and shipping its
- * blob + DKG transcripts, which is a non-trivial product decision (key
- * format, network transport for the 8 rounds of CGGMP21 sign + the
- * keygen / refresh subprotocols). Until that decision is made the
- * signer surface is in place: callers selecting MPC_SCHEME=cggmp21 get
- * a clear "unimplemented" error from the bus rather than a silent
- * fallback.
+ *   cggmp21.keygen { threshold, participants } -> { publicKey, shares: [hex] }
+ *   cggmp21.sign   { messageHex, pubKeyHex }   -> { signatureHex }
+ *   cggmp21.verify { messageHex, signatureHex, pubKeyHex } -> { ok }
  *
- * Follow-up: pick lib, wire keygen + sign rounds, gate the npm dep
- * behind an optionalDependencies entry so the rest of the mpc service
- * still builds on hosts that don't pull WASM.
+ * Daemon URL is selected via defaultMpcdUrl() — MPCD_URL is the
+ * canonical env var; THRESHOLD_DAEMON_URL is the back-compat alias.
  */
 
 import {
@@ -28,41 +23,71 @@ import {
   KeygenOutput,
   POLICY_ID,
 } from './ThresholdSigner';
+import { RpcClient, RpcTransport, hex, unhex, defaultMpcdTransport } from './rpc';
 
 export interface Cggmp21Config {
-  threshold: number;
-  participants: number;
+  /** Optional explicit transport (used by tests). Defaults to defaultMpcdTransport(). */
+  transport?: RpcTransport;
+  /** Pre-bound group public key — skips an extra keygen round-trip. */
+  publicKey?: Uint8Array;
 }
 
 export class Cggmp21Signer implements ThresholdSigner {
   readonly scheme = 'cggmp21' as const;
   readonly policyId = POLICY_ID.cggmp21;
+  private rpc: RpcClient;
+  private boundPk?: Uint8Array;
+  private lastShares?: Uint8Array[];
 
-  constructor(_cfg: Cggmp21Config) {
-    // Constructor is intentionally side-effect-free; no real lib loaded.
+  constructor(cfg: Cggmp21Config = {}) {
+    this.rpc = new RpcClient(cfg.transport ?? defaultMpcdTransport());
+    this.boundPk = cfg.publicKey;
   }
 
-  async sign(_message: Uint8Array): Promise<Uint8Array> {
-    throw new Error(
-      'cggmp21: not wired — pick @pier-wallet/mpc-ecdsa-wasm or @leo-003/cggmp-wasm and implement the DKG + sign rounds. See signers/cggmp21.ts header.',
-    );
+  async sign(message: Uint8Array): Promise<Uint8Array> {
+    if (!this.boundPk) {
+      throw new Error('cggmp21: no publicKey bound — run keygenInit first');
+    }
+    const r = await this.rpc.call<{ signatureHex: string }>('cggmp21.sign', {
+      messageHex: hex(message),
+      pubKeyHex: hex(this.boundPk),
+    });
+    return unhex(r.signatureHex);
   }
 
   async verify(
-    _message: Uint8Array,
-    _signature: Uint8Array,
-    _pubKey?: Uint8Array,
+    message: Uint8Array,
+    signature: Uint8Array,
+    pubKey?: Uint8Array,
   ): Promise<boolean> {
-    throw new Error('cggmp21: verify unimplemented (see header)');
+    const pk = pubKey ?? this.boundPk;
+    if (!pk) throw new Error('cggmp21 verify: pubKey required');
+    const r = await this.rpc.call<{ ok: boolean }>('cggmp21.verify', {
+      messageHex: hex(message),
+      signatureHex: hex(signature),
+      pubKeyHex: hex(pk),
+    });
+    return !!r.ok;
   }
 
-  async keygenInit(): Promise<void> {
-    throw new Error('cggmp21: keygenInit unimplemented (see header)');
+  async keygenInit(params: {
+    threshold: number;
+    participants: number;
+  }): Promise<void> {
+    const r = await this.rpc.call<{ publicKey: string; shares: string[] }>(
+      'cggmp21.keygen',
+      params,
+    );
+    this.boundPk = unhex(r.publicKey);
+    this.lastShares = r.shares.map(unhex);
   }
+
   async keygenRound(): Promise<Uint8Array[]> {
-    throw new Error('cggmp21: keygenRound unimplemented (see header)');
+    return [];
   }
+
   async keygenFinish(): Promise<KeygenOutput> {
-    throw new Error('cggmp21: keygenFinish unimplemented (see header)');
+    if (!this.boundPk) throw new Error('cggmp21: no key — call keygenInit first');
+    return { publicKey: this.boundPk, shares: this.lastShares ?? [] };
   }
 }

@@ -1,11 +1,14 @@
 /**
  * Pulsar (M-LWE / FIPS 204 threshold) signer.
  *
- * Pulsar lives in github.com/luxfi/pulsar (Go). It currently ships
- * vector generators + KAT oracles (ref/go/cmd/genkat,
- * cmd/sign_oracle equivalent in corona), but no production JSON-RPC
- * daemon. This TS module is the canonical wire client: it expects a
- * pulsar daemon exposing the following JSON-RPC 2.0 methods:
+ * Pulsar is wired through luxfi/mpc's production daemon `mpcd`, which
+ * embeds the threshold dispatcher (luxfi/threshold/pkg/thresholdd) on
+ * its --threshold-listen port. The dispatcher binds the Pulsar kernel
+ * (luxfi/corona/threshold) into a JSON-RPC 2.0 surface shared with the
+ * other five threshold schemes; default endpoint is 127.0.0.1:7300
+ * (process-local IPC).
+ *
+ * Methods (matched by daemon's pulsarScheme):
  *
  *   pulsar.keygen   { threshold, participants }
  *                   -> { publicKey, shares: [hex...] }
@@ -14,9 +17,9 @@
  *   pulsar.verify   { messageHex, signatureHex, pubKeyHex }
  *                   -> { ok: boolean }
  *
- * Follow-up: pulsar/cmd/pulsard (or similar) needs to expose this
- * surface. Until then, tests use the inproc transport with a
- * mock daemon to assert the wire format is correct.
+ * Tests inject an inproc transport to mock the daemon and lock the
+ * wire format; production callers omit the transport and pick up the
+ * MPCD_URL env var (THRESHOLD_DAEMON_URL is the back-compat alias).
  */
 
 import {
@@ -24,10 +27,11 @@ import {
   KeygenOutput,
   POLICY_ID,
 } from './ThresholdSigner';
-import { RpcClient, RpcTransport, hex, unhex } from './rpc';
+import { RpcClient, RpcTransport, hex, unhex, defaultMpcdTransport } from './rpc';
 
 export interface PulsarConfig {
-  transport: RpcTransport;
+  /** Optional explicit transport. Defaults to defaultMpcdTransport(). */
+  transport?: RpcTransport;
   /** Bound group public key (lattice — variable length, depends on params). */
   publicKey?: Uint8Array;
 }
@@ -38,8 +42,8 @@ export class PulsarSigner implements ThresholdSigner {
   private rpc: RpcClient;
   private boundPk?: Uint8Array;
 
-  constructor(cfg: PulsarConfig) {
-    this.rpc = new RpcClient(cfg.transport);
+  constructor(cfg: PulsarConfig = {}) {
+    this.rpc = new RpcClient(cfg.transport ?? defaultMpcdTransport());
     this.boundPk = cfg.publicKey;
   }
 
