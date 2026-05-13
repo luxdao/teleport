@@ -2,42 +2,35 @@
 pragma solidity ^0.8.20;
 
 import "./interfaces/IVerifier.sol";
+import "@luxfi/pq-profile-ids/src/PQProfileIDs.sol";
+import "@luxfi/pq-profile-ids/src/IPolicyId.sol";
 
 /// @title StrictPQProfileGate
 /// @notice ONE function in ONE place that refuses non-PQ verifiers in
 ///         the Z-Chain proof slot under `PROFILE_QUASAR_STRICT_PQ`.
-/// @dev    This mirrors `contract.RefuseUnderStrictPQ` in
-///         `~/work/lux/node/quasar/contract` — verification logic and
-///         policy enforcement stay decomplected: the verifier does its
-///         job, the gate decides whether the verifier is allowed in
-///         this slot.
+/// @dev    Constants are imported from the canonical luxfi/pq-profile-ids
+///         npm package — the single source of truth shared with Go and
+///         TypeScript. This library is the historical Teleport-local
+///         entry point; downstream code may also use the OnlyStrictPQ
+///         modifier from the same package.
 ///
-///         Profiles:
-///           - PROFILE_CLASSICAL_COMPAT (default): all backends allowed.
-///           - PROFILE_QUASAR_STRICT_PQ:           PQ backends only.
-///
-///         Refused-under-strict-PQ policies (BN254 / BLS12-381 family):
-///           - ProofPolicyGroth16BN254
-///           - ProofPolicyPLONKBN254
-///           - ProofPolicyKZGBLS12381
-///
-///         Allowed under both profiles:
-///           - ProofPolicySTARKFRISHA3PQ
-///           - ProofPolicyMLDSA65FIPS204
+///         Verifier behaviour and admissibility policy stay
+///         decomplected: the verifier does its job, the gate decides
+///         whether the verifier is allowed in this slot.
 library StrictPQProfileGate {
-    // ─── Profile IDs ──────────────────────────────────────────────
+    // ─── Profile IDs (re-exported from canonical package) ─────────
     bytes32 internal constant PROFILE_CLASSICAL_COMPAT =
-        keccak256("PROFILE_CLASSICAL_COMPAT");
+        PQProfileIDs.PROFILE_CLASSICAL_COMPAT;
     bytes32 internal constant PROFILE_QUASAR_STRICT_PQ =
-        keccak256("PROFILE_QUASAR_STRICT_PQ");
+        PQProfileIDs.PROFILE_QUASAR_STRICT_PQ;
 
-    // ─── ProofPolicy IDs (must match luxfi/node/quasar/contract) ──
+    // ─── ProofPolicy IDs (re-exported from canonical package) ─────
     bytes32 internal constant POLICY_GROTH16_BN254 =
-        keccak256("ProofPolicyGroth16BN254");
+        PQProfileIDs.POLICY_GROTH16_BN254;
     bytes32 internal constant POLICY_PLONK_BN254 =
-        keccak256("ProofPolicyPLONKBN254");
+        PQProfileIDs.POLICY_PLONK_BN254;
     bytes32 internal constant POLICY_KZG_BLS12381 =
-        keccak256("ProofPolicyKZGBLS12381");
+        PQProfileIDs.POLICY_KZG_BLS12381;
 
     error VerifierRefusedUnderStrictPQ(bytes32 profile, bytes32 policy);
     error UnknownProfile(bytes32 profile);

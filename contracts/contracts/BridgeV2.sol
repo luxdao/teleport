@@ -9,6 +9,8 @@ import "./IBridgeToken.sol";
 import "./interfaces/IWarp2Verifier.sol";
 import "./interfaces/IVerifier.sol";
 import "@luxfi/p3q-evm/src/IP3QVerifier.sol";
+import "@luxfi/pq-profile-ids/src/OnlyStrictPQ.sol";
+import "@luxfi/pq-profile-ids/src/IPolicyId.sol";
 import "./StrictPQProfileGate.sol";
 
 /// @title BridgeV2
@@ -28,7 +30,7 @@ import "./StrictPQProfileGate.sol";
 ///
 ///         See `WARP2_BRIDGE.md` for the full architecture and
 ///         migration plan (Phase 1 → Phase 5).
-contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
+contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     using SafeERC20 for IERC20;
 
     // ─── Roles ────────────────────────────────────────────────────
@@ -247,16 +249,12 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
         external
         nonReentrant
         whenNotPaused
+        onlyStrictPQ(activeProfile, IPolicyId(address(activeVerifier)))
     {
-        // 0. Profile gate: refuse non-PQ verifiers in the ZK-proof
-        //    slot under PROFILE_QUASAR_STRICT_PQ. No-op under
-        //    classical-compat. Mirrors `contract.RefuseUnderStrictPQ`
-        //    in luxfi/node/quasar/contract. Verifier doing its job
-        //    and admissibility policy stay decomplected.
-        if (address(activeVerifier) != address(0)) {
-            StrictPQProfileGate.refuseUnderStrictPQ(activeProfile, activeVerifier);
-        }
-
+        // Profile gate runs via the `onlyStrictPQ` modifier (from
+        // @luxfi/pq-profile-ids/src/OnlyStrictPQ.sol) — single reusable
+        // place for the BN254/BLS family refusal. Verifier behaviour
+        // and admissibility policy stay decomplected.
         _processClaim(env, c);
     }
 
@@ -282,11 +280,10 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
 
         // 0. Profile gate fires FIRST — if the P3Q verifier carries a
         //    non-PQ policy under strict-PQ, refuse before even
-        //    attempting verification.
-        StrictPQProfileGate.refuseUnderStrictPQ(
-            activeProfile,
-            IVerifier(address(p3qVerifier))
-        );
+        //    attempting verification. Uses the same canonical helper
+        //    as the `onlyStrictPQ` modifier on `claim` so both paths
+        //    refuse identically.
+        _refuseUnderStrictPQ(activeProfile, IPolicyId(address(p3qVerifier)));
 
         // 1. P3Q proof check. Stub returns false; real verifier
         //    checks STARK / FRI over SHA-3.

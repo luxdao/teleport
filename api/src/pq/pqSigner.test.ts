@@ -21,6 +21,7 @@ import {
   CSHAKE_CUSTOMIZATION_ACCOUNT_ID,
   CSHAKE_CUSTOMIZATION_TX,
   WALLET_SCHEME_MLDSA65,
+  _resetStrictPQDeprecationWarning,
   envelopeDigest,
   isStrictPQ,
   serializeEnvelope,
@@ -169,6 +170,7 @@ describe('pqSigner — isStrictPQ', () => {
   });
 
   it('is true for STRICT_PQ=1 / true / on', () => {
+    _resetStrictPQDeprecationWarning();
     expect(isStrictPQ({ STRICT_PQ: '1' })).toBe(true);
     expect(isStrictPQ({ STRICT_PQ: 'true' })).toBe(true);
     expect(isStrictPQ({ STRICT_PQ: 'TRUE' })).toBe(true);
@@ -179,5 +181,45 @@ describe('pqSigner — isStrictPQ', () => {
     expect(isStrictPQ({ STRICT_PQ: '0' })).toBe(false);
     expect(isStrictPQ({ STRICT_PQ: 'false' })).toBe(false);
     expect(isStrictPQ({ STRICT_PQ: '' })).toBe(false);
+  });
+});
+
+describe('pqSigner — LUX_PROFILE derivation (preferred over STRICT_PQ)', () => {
+  beforeEach(() => _resetStrictPQDeprecationWarning());
+
+  it('LUX_PROFILE=quasar-strict-pq → strict-PQ true', () => {
+    expect(isStrictPQ({ LUX_PROFILE: 'quasar-strict-pq' })).toBe(true);
+  });
+
+  it('LUX_PROFILE=classical-compat → strict-PQ false (even if STRICT_PQ=1)', () => {
+    expect(isStrictPQ({ LUX_PROFILE: 'classical-compat', STRICT_PQ: '1' })).toBe(false);
+  });
+
+  it('LUX_PROFILE=hybrid → strict-PQ false (reserved)', () => {
+    expect(isStrictPQ({ LUX_PROFILE: 'hybrid' })).toBe(false);
+  });
+
+  it('LUX_PROFILE bogus → throws explicit error', () => {
+    expect(() => isStrictPQ({ LUX_PROFILE: 'bogus' })).toThrow(/not one of/);
+  });
+
+  it('deprecation warning fires when only legacy STRICT_PQ is set', () => {
+    const spy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(isStrictPQ({ STRICT_PQ: '1' })).toBe(true);
+      expect(spy).toHaveBeenCalledWith(expect.stringContaining('STRICT_PQ is deprecated'));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('no deprecation warning when LUX_PROFILE is set (even with STRICT_PQ)', () => {
+    const spy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      isStrictPQ({ LUX_PROFILE: 'quasar-strict-pq', STRICT_PQ: '1' });
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
