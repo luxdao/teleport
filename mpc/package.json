@@ -13,6 +13,8 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@noble/curves": "^2.2.0",
+    "@noble/hashes": "^2.2.0",
     "cors": "^2.8.5",
     "ethers": "^6.9.0",
     "express": "^4.18.2",
@@ -23,11 +25,31 @@
   "devDependencies": {
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.14",
     "@types/node": "^20.10.5",
     "eslint": "^8.56.0",
     "jest": "^29.7.0",
+    "ts-jest": "^29.4.9",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "testMatch": [
+      "**/__tests__/**/*.test.ts"
+    ],
+    "transform": {
+      "^.+\\.(t|j)sx?$": ["ts-jest", { "useESM": false }]
+    },
+    "transformIgnorePatterns": [
+      "node_modules/(?!(@noble)/)"
+    ],
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1",
+      "^@noble/curves/secp256k1\\.js$": "@noble/curves/secp256k1.js",
+      "^@noble/curves/(.*)\\.js$": "@noble/curves/$1.js"
+    }
   },
   "engines": {
     "node": ">=18.0.0"
