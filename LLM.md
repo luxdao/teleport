@@ -96,12 +96,28 @@ function claimWithProof(
 
 #### 3. ZK State Proofs
 
-For faster finality and lower gas costs, use ZK proofs:
+For faster finality and lower gas costs, use ZK proofs. The verifier
+plugged into `IVerifier` is profile-dependent: for off-chain bridges
+to a classical L1 EVM (Ethereum mainnet, etc.) a Groth16 or PLONK
+verifier is the cheap-gas option and is acceptable because the
+relying party is itself classical; for **Lux Z-Chain anchor verification
+under `LUX_STRICT_E2E_PQ`** the verifier MUST be a STARK backend
+(`ProofPolicySTARKFRISHA3PQ`) — Groth16 / PLONK / KZG are refused in
+that slot regardless of operator flag.
 
-**ZK-SNARK Verification:**
+The Solidity surface for this is `contracts/StrictPQProfileGate.sol`,
+a one-function library (`refuseUnderStrictPQ`) that mirrors
+`contract.RefuseUnderStrictPQ` in `~/work/lux/node/quasar/contract`.
+Verifiers declare their backend via `IVerifier.policyId()` and the
+gate decides whether the verifier is allowed in the active profile
+slot. Verification logic and policy enforcement stay decomplected:
+the verifier does its job, the gate decides admissibility.
+
+**ZK-SNARK Verification (classical-compat bridge to L1 EVM):**
 ```solidity
 contract ZKBridge {
-    IVerifier public verifier;  // Groth16 or Plonk verifier
+    IVerifier public verifier;  // Groth16 or Plonk verifier (classical-compat only;
+                                // refused in the Z-Chain proof slot under strict-PQ)
     
     function claimWithZKProof(
         bytes calldata proof,        // ZK proof of state transition
@@ -502,7 +518,16 @@ Available in `PrecompiledContractsPrague`. Enable by setting `pragueTime` in cha
 
 ### Usage for Trustless Bridge
 
-**Z-Chain Groth16 Verification:**
+The BN254 / BLS12-381 EVM precompiles are kept available so Lux EVM
+chains can verify classical proofs and BLS signatures cheaply when
+bridging to an external classical L1 EVM. Under `LUX_STRICT_E2E_PQ`
+these precompiles are NOT used in the Z-Chain proof slot — that slot
+is gated to `ProofPolicySTARKFRISHA3PQ` (STARK / FRI / SHA-3) and
+classical pairings / BLS aggregates are refused at the profile gate.
+The examples below describe the classical-compat path.
+
+**Z-Chain Groth16 Verification (classical-compat bridge to L1 EVM only;
+NOT canonical under strict-PQ):**
 ```solidity
 // Verify Groth16 proof using BN254 pairing
 function verifyProof(
@@ -516,7 +541,8 @@ function verifyProof(
 }
 ```
 
-**Quasar Consensus Verification (Future):**
+**Quasar Consensus Verification (classical-compat profile only;
+refused under strict-PQ):**
 ```solidity
 // Verify BLS aggregate signature using BLS12-381
 function verifyQuasarSignature(
@@ -526,6 +552,9 @@ function verifyQuasarSignature(
 ) public view returns (bool) {
     // Uses 0x0f BLS12-381 pairing precompile
     // Requires Prague upgrade
+    // NOT canonical under LUX_STRICT_E2E_PQ — strict-PQ chains use
+    // Pulsar / Pulsar-M threshold signatures (luxfi/pulsar,
+    // luxfi/pulsar-m) instead of BLS aggregates for finality.
 }
 ```
 
