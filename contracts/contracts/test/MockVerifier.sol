@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import "../interfaces/IVerifier.sol";
+import "../interfaces/IP3QVerifier.sol";
 import "../StrictPQProfileGate.sol";
 
 /// @dev Test-only mock that returns a configured policyId. Lets the
@@ -48,5 +49,19 @@ contract StrictPQProfileGateHarness {
 
     function policyKZGBLS12381() external pure returns (bytes32) {
         return StrictPQProfileGate.POLICY_KZG_BLS12381;
+    }
+}
+
+/// @dev Test-only IP3QVerifier mock with a NON-PQ policyId (Groth16).
+///      Exercises the gate-fires-first path in `claimWithProof`.
+contract NonPQP3QStub is IP3QVerifier {
+    function policyId() external pure returns (bytes32) {
+        return keccak256("ProofPolicyGroth16BN254");
+    }
+
+    function verify(bytes calldata, bytes32) external returns (bool) {
+        // Would happily accept any proof — but the gate should refuse
+        // this verifier before we ever get here under strict-PQ.
+        return true;
     }
 }
