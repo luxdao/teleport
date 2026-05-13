@@ -92,6 +92,23 @@ const loadSettings = (): Settings => {
 
 const settings = loadSettings();
 
+// Strict-PQ gate. When STRICT_PQ=1 the api is intended to sign with
+// ML-DSA-65 via the pq/pqSigner module. Until a PQ MPC daemon ships,
+// the gate is informational — the signWithMPC path remains ECDSA and
+// we warn loudly if STRICT_PQ is set without a PQ signer plugged in.
+// See ./pq/pqSigner.ts for the ML-DSA-65 signing path that strict-PQ
+// deployments will route through; this guard intentionally does not
+// remove the ECDSA path (decomplected — the new PQ path is alongside,
+// not in place of).
+import { isStrictPQ } from './pq/pqSigner';
+if (isStrictPQ()) {
+  console.warn(
+    'pqSigner: STRICT_PQ=1 set but bridge.ts still uses ECDSA MPC. ' +
+    'Wire pq/pqSigner.signEnvelope into the signing path before ' +
+    'enabling strict-PQ in production.',
+  );
+}
+
 // EIP-712 Domain
 const EIP712_DOMAIN = {
   name: 'TeleportBridge',

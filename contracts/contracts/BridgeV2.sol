@@ -7,6 +7,9 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "./IBridgeToken.sol";
 import "./interfaces/IWarp2Verifier.sol";
+import "./interfaces/IVerifier.sol";
+import "./interfaces/IP3QVerifier.sol";
+import "./StrictPQProfileGate.sol";
 
 /// @title BridgeV2
 /// @notice Teleport bridge authorised by Lux Warp 2.0 envelopes
@@ -62,6 +65,28 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
     ///         use minPolicyFlags. Higher = stricter.
     mapping(address => uint8) public assetMinPolicyFlags;
 
+    // ─── Strict-PQ profile gate ───────────────────────────────────
+    /// @notice Active end-to-end profile for this bridge instance.
+    ///         One of `StrictPQProfileGate.PROFILE_CLASSICAL_COMPAT`
+    ///         or `StrictPQProfileGate.PROFILE_QUASAR_STRICT_PQ`.
+    ///         Read by `claim` / `claimWithProof` before doing any
+    ///         verifier work — the verifier does its job, the gate
+    ///         decides admissibility (decomplected).
+    bytes32 public activeProfile;
+
+    /// @notice ZK-proof slot verifier whose `policyId()` is checked
+    ///         against `activeProfile` by `StrictPQProfileGate`.
+    ///         Distinct from `verifier` (the Warp 2.0 envelope
+    ///         verifier): a deployment may run classical Beam+ML-DSA
+    ///         envelope verification AND additionally plug a STARK
+    ///         proof verifier into this slot for the strict-PQ path.
+    IVerifier public activeVerifier;
+
+    /// @notice P3Q verifier for `claimWithProof`. Default is the
+    ///         audit-gated stub which rejects every proof. Real
+    ///         verifier ships post-`luxfi/p3q` audit.
+    IP3QVerifier public p3qVerifier;
+
     // ─── Structs ──────────────────────────────────────────────────
     struct BurnRequest {
         address token;
@@ -106,6 +131,8 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
     event TokenAllowlistUpdated(address indexed token, bool allowed);
     event AssetPolicyUpdated(address indexed token, uint8 flags);
     event FeeConfigUpdated(address indexed recipient, uint256 rate);
+    event ProfileUpdated(bytes32 indexed profile, address indexed verifier);
+    event P3QVerifierUpdated(address indexed verifier);
 
     // ─── Errors ───────────────────────────────────────────────────
     error TokenNotAllowed(address token);
@@ -119,6 +146,8 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
     error MessageAlreadyUsed(bytes32 messageHash);
     error InvalidFeeRate();
     error InvalidFeeRecipient();
+    error P3QProofRejected();
+    error P3QVerifierUnset();
 
     constructor(
         address _admin,
@@ -141,8 +170,13 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
         feeRate         = _feeRate;
         minPolicyFlags  = _minPolicyFlags;
 
+        // Default profile is classical-compat — no PQ gate fires.
+        // Admin can switch to strict-PQ once a STARK verifier is wired.
+        activeProfile   = StrictPQProfileGate.PROFILE_CLASSICAL_COMPAT;
+
         emit VerifierUpdated(_verifier, _minPolicyFlags);
         emit FeeConfigUpdated(_feeRecipient, _feeRate);
+        emit ProfileUpdated(activeProfile, address(0));
     }
 
     // ─── User entrypoints ─────────────────────────────────────────
@@ -214,6 +248,59 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
         nonReentrant
         whenNotPaused
     {
+        // 0. Profile gate: refuse non-PQ verifiers in the ZK-proof
+        //    slot under PROFILE_QUASAR_STRICT_PQ. No-op under
+        //    classical-compat. Mirrors `contract.RefuseUnderStrictPQ`
+        //    in luxfi/node/quasar/contract. Verifier doing its job
+        //    and admissibility policy stay decomplected.
+        if (address(activeVerifier) != address(0)) {
+            StrictPQProfileGate.refuseUnderStrictPQ(activeProfile, activeVerifier);
+        }
+
+        _processClaim(env, c);
+    }
+
+    /// @notice Claim authorised by a Warp 2.0 envelope AND a P3Q
+    ///         post-quantum proof bound to the envelope hash.
+    /// @dev    Strict-PQ flow:
+    ///           1. Profile gate refuses non-PQ verifiers in the slot.
+    ///           2. P3Q verifier checks `proof` against the envelope
+    ///              hash. Until `luxfi/p3q` ships its post-audit
+    ///              bodies, the default verifier is `P3QVerifierStub`
+    ///              which always rejects (`AuditGatedReject` event).
+    ///           3. Existing envelope-binding + mint logic runs.
+    function claimWithProof(
+        IWarp2Verifier.Envelope calldata env,
+        ClaimData calldata c,
+        bytes calldata proof
+    )
+        external
+        nonReentrant
+        whenNotPaused
+    {
+        if (address(p3qVerifier) == address(0)) revert P3QVerifierUnset();
+
+        // 0. Profile gate fires FIRST — if the P3Q verifier carries a
+        //    non-PQ policy under strict-PQ, refuse before even
+        //    attempting verification.
+        StrictPQProfileGate.refuseUnderStrictPQ(
+            activeProfile,
+            IVerifier(address(p3qVerifier))
+        );
+
+        // 1. P3Q proof check. Stub returns false; real verifier
+        //    checks STARK / FRI over SHA-3.
+        if (!p3qVerifier.verify(proof, env.messageHash)) {
+            revert P3QProofRejected();
+        }
+
+        _processClaim(env, c);
+    }
+
+    function _processClaim(
+        IWarp2Verifier.Envelope calldata env,
+        ClaimData calldata c
+    ) internal {
         // 1. Lane policy: the verifier's flags must meet the asset's
         //    minimum (or the global minimum when no override is set).
         uint8 want = assetMinPolicyFlags[c.token];
@@ -285,6 +372,32 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable {
     function setAssetPolicyFlags(address token, uint8 flags) external onlyRole(ADMIN_ROLE) {
         assetMinPolicyFlags[token] = flags;
         emit AssetPolicyUpdated(token, flags);
+    }
+
+    /// @notice Set the active end-to-end profile and the ZK-proof slot
+    ///         verifier that StrictPQProfileGate guards. Pass
+    ///         `address(0)` for `_verifier` to disable the slot
+    ///         (gate becomes no-op even under strict-PQ).
+    function setActiveProfile(bytes32 _profile, address _verifier)
+        external onlyRole(ADMIN_ROLE)
+    {
+        if (
+            _profile != StrictPQProfileGate.PROFILE_CLASSICAL_COMPAT &&
+            _profile != StrictPQProfileGate.PROFILE_QUASAR_STRICT_PQ
+        ) {
+            revert StrictPQProfileGate.UnknownProfile(_profile);
+        }
+        activeProfile  = _profile;
+        activeVerifier = IVerifier(_verifier);
+        emit ProfileUpdated(_profile, _verifier);
+    }
+
+    /// @notice Set the P3Q verifier used by `claimWithProof`. Pass
+    ///         `address(0)` to require `claimWithProof` callers to
+    ///         configure one before use.
+    function setP3QVerifier(address _p3qVerifier) external onlyRole(ADMIN_ROLE) {
+        p3qVerifier = IP3QVerifier(_p3qVerifier);
+        emit P3QVerifierUpdated(_p3qVerifier);
     }
 
     function setFeeConfig(address _feeRecipient, uint256 _feeRate)
