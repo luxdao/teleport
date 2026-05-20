@@ -3,3 +3,7 @@ AGENTS.md
 CLAUDE.md
 GEMINI.md
 QWEN.md
+
+# Build artifacts (do not commit)
+api/dist/
+mpc/dist/
