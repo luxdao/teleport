@@ -2,15 +2,46 @@
 
 ## Overview
 
-Lux Teleport Protocol is a secure cross-chain bridge using Multi-Party Compute (MPC) nodes for oracle operations and threshold signatures. This implementation includes comprehensive security fixes addressing signature mismatch, replay attacks, malleability, parameter spoofing, and oracle over-trust vulnerabilities.
+`lux/teleport` is the **PQ-signed bridge reference implementation** for
+the Lux ecosystem. It defines the protocol — EIP-712 typed-data flow,
+claimId-based replay protection, role-separated MPC oracle, IAM-authenticated
+admin path, KMS-backed signer keys — and ships a minimal, audit-clean
+implementation that exercises every security primitive.
 
-## Canonical Implementation
+Production deployment lives in `~/work/lux/bridge`: same protocol, same
+contracts, plus the multi-tenant SDK (`@luxfi/bridge`), the deployment
+binaries, the operator tooling, and the chain-specific manifests. If you
+are looking for the production bridge runtime, go there. If you are
+looking for the protocol spec, the security model, or the canonical
+threshold-signer abstraction, this is the right repo.
 
-The canonical bridge implementation lives in:
-- **Contracts**: `~/work/lux/standard/contracts/bridge/`
-- **Reference**: `~/work/lux/teleport/contracts/contracts/`
+The two repos are kept aligned on:
+- **Contracts**: canonical sources in `~/work/lux/standard/contracts/bridge/`,
+  imported by both repos. `lux/teleport/contracts/contracts/` is a
+  reference mirror; `lux/bridge` consumes the standard repo via its
+  contracts workspace.
+- **MPC scheme abstraction**: pluggable `ThresholdSigner` interface
+  (`mpc/src/signers/`) with `policyId()` consumed by `StrictPQProfileGate`.
+  `lux/bridge` reuses the same abstraction for its production oracle bus.
+- **EIP-712 / claimId**: identical `CLAIM_TYPEHASH` and replay-tracking
+  rules. Cross-deployment claims are mechanically equivalent.
 
-All production deployments (~/work/lux/bridge) should import from the standard repo.
+## Reference vs production — read this first
+
+| Concern | Reference (`lux/teleport`) | Production (`lux/bridge`) |
+|---|---|---|
+| Audience | protocol spec + minimal impl | white-label tenants + operators |
+| SDK | none — direct contracts + scripts | `@luxfi/bridge` (npm) + `mountBridge()` |
+| Contracts | `contracts/contracts/` (mirror of `standard/contracts/bridge/`) | imports `standard/contracts/bridge/` |
+| MPC | 3-node devnet topology | 2-of-3 m-chain (user) + separate private MPC (treasury) |
+| Auth | dev creds | IAM (OIDC) + JWKS validation through Lux Gateway |
+| KMS | dev keys | Lux KMS (KMSSecret-projected volumes, never logged) |
+| Deploy | hardhat scripts | k8s manifests + operator + GAR images |
+| Versioning | tracks protocol changes | tracks deployment cadence |
+
+Both repos pin the same standard-contracts SHA. A protocol change lands
+in `lux/standard` first, then bumps in both `lux/teleport` (reference
+proof + tests) and `lux/bridge` (production rollout).
 
 ## Security Architecture
 
