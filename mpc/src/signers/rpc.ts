@@ -1,14 +1,24 @@
 /**
- * Minimal JSON-RPC 2.0 client used by lattice-side signers
- * (pulsar, corona) to talk to a co-located Go daemon.
+ * Threshold-signer transport surface.
  *
- * Two transports are supported:
- *  - 'http'  : POST application/json to a URL (production path).
- *  - 'inproc': a JS callback that returns the result directly (used by
- *              tests to mock the daemon and assert wire format).
+ * Status: ZAP-only on the Go side as of 2026-06-04 (HTTP+JSON+hex was
+ * removed from luxfi/threshold/pkg/thresholdd). The TS-side migration
+ * to a ZAP wire client is the OPEN BLOCKER — no published JS ZAP
+ * client exists yet, and authoring one from scratch (QUIC, FNV-1a
+ * procedure opcodes, multi-message correlation, mTLS handshake) is
+ * multi-day work tracked separately.
  *
- * Wire format: strict JSON-RPC 2.0 (method, params, id). The id is a
- * monotonic counter scoped to this client instance.
+ * Today this module exposes ONE transport: `inproc`. Tests inject a
+ * callback that returns the result directly — that path is unchanged
+ * and the test suite still locks the per-call wire shape against the
+ * Go dispatcher's expected envelope.
+ *
+ * Production callers that previously routed through `MPCD_URL` /
+ * `THRESHOLD_DAEMON_URL` HTTP now fail to construct an HTTP transport:
+ * the only way to get a real signer in production is to wire the ZAP
+ * JS client when it lands. The class below throws a fail-closed error
+ * if anyone tries to dial an HTTP URL — surfacing the migration
+ * blocker explicitly rather than silently routing through a dead path.
  */
 
 export interface RpcRequest {
@@ -24,13 +34,34 @@ export interface RpcResponse {
   error?: { code: number; message: string };
 }
 
-export type RpcTransport =
-  | { kind: 'http'; url: string; timeoutMs?: number }
-  | { kind: 'inproc'; handle: (req: RpcRequest) => Promise<unknown> };
+/**
+ * Available transports:
+ *
+ *  - 'inproc': a JS callback that returns the result directly (the
+ *              canonical test-mocking path; pins wire shape).
+ *
+ * `http` was removed alongside the Go dispatcher's HTTP path. There is
+ * no fallback transport — production callers MUST migrate to the ZAP
+ * JS client (open blocker) before this module will round-trip a real
+ * Go daemon.
+ */
+export type RpcTransport = {
+  kind: 'inproc';
+  handle: (req: RpcRequest) => Promise<unknown>;
+};
 
 export class RpcClient {
   private nextId = 1;
-  constructor(private readonly transport: RpcTransport) {}
+  constructor(private readonly transport: RpcTransport) {
+    if ((transport as { kind: string }).kind !== 'inproc') {
+      throw new Error(
+        'rpc: only inproc transport is supported. The HTTP+JSON+hex ' +
+          'transport was removed when luxfi/threshold/pkg/thresholdd ' +
+          'consolidated on ZAP byte-passthrough (2026-06-04). The TS-side ' +
+          'ZAP client is the open blocker — wire it before deploying.',
+      );
+    }
+  }
 
   async call<T = unknown>(method: string, params: unknown): Promise<T> {
     const req: RpcRequest = {
@@ -39,30 +70,8 @@ export class RpcClient {
       params,
       id: this.nextId++,
     };
-    if (this.transport.kind === 'inproc') {
-      const result = await this.transport.handle(req);
-      return result as T;
-    }
-    // http
-    const ctrl = new AbortController();
-    const timeoutMs = this.transport.timeoutMs ?? 30_000;
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-      const r = await fetch(this.transport.url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(req),
-        signal: ctrl.signal,
-      });
-      if (!r.ok) throw new Error(`rpc http ${r.status}`);
-      const body = (await r.json()) as RpcResponse;
-      if (body.error) {
-        throw new Error(`rpc error ${body.error.code}: ${body.error.message}`);
-      }
-      return body.result as T;
-    } finally {
-      clearTimeout(t);
-    }
+    const result = await this.transport.handle(req);
+    return result as T;
   }
 }
 
@@ -78,30 +87,22 @@ export function unhex(s: string): Uint8Array {
 }
 
 /**
- * Default daemon URL for every TS threshold signer.
+ * defaultMpcdTransport throws at call time — production callers must
+ * pass an explicit transport. The HTTP transport is gone; the ZAP JS
+ * client is the open blocker. The function is kept (rather than
+ * removed outright) so the call sites in pulsar.ts / corona.ts /
+ * cggmp21.ts / frost.ts surface the migration message at runtime
+ * instead of failing at import time with TS module-resolution noise.
  *
- * Single source of truth: the daemon is luxfi/mpc's production mpcd
- * binary, which embeds luxfi/threshold/pkg/thresholdd (six schemes:
- * cggmp21 / frost / pulsar / corona / bls / doerner) on its
- * --threshold-listen flag. Default bind is 127.0.0.1:7300 — loopback
- * IPC; production traffic enters via the cluster ingress.
- *
- * Env vars (first non-empty wins):
- *   MPCD_URL              — canonical; set this in new deployments.
- *   THRESHOLD_DAEMON_URL  — pre-consolidation alias kept for back-compat
- *                           with the standalone thresholdd CLI.
- *
- * Fallback: http://127.0.0.1:7300.
+ * When the ZAP JS client lands, this function constructs that
+ * transport from environment / config and the call sites stop
+ * raising.
  */
-export function defaultMpcdUrl(): string {
-  return (
-    process.env.MPCD_URL ??
-    process.env.THRESHOLD_DAEMON_URL ??
-    'http://127.0.0.1:7300'
-  );
-}
-
-/** Default HTTP transport built from defaultMpcdUrl(). */
 export function defaultMpcdTransport(): RpcTransport {
-  return { kind: 'http', url: defaultMpcdUrl() };
+  throw new Error(
+    'rpc: no default transport. The HTTP transport was removed ' +
+      '(2026-06-04). Wire a ZAP JS client to the dispatcher and pass ' +
+      'it explicitly via the signer config. See luxfi/threshold/pkg/' +
+      'thresholdd/zap_schema.go for the wire shape.',
+  );
 }

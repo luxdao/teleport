@@ -29,43 +29,14 @@ import {
   CoronaSigner,
   DoubleLatticeSigner,
 } from '../src/signers';
-import { RpcRequest, RpcTransport, defaultMpcdUrl } from '../src/signers/rpc';
+import { RpcRequest, RpcTransport } from '../src/signers/rpc';
 
 const msg = (b: number) => new Uint8Array(32).fill(b);
 
-describe('defaultMpcdUrl (env precedence)', () => {
-  // Decomplecting check: MPCD_URL is the canonical env var; the legacy
-  // THRESHOLD_DAEMON_URL is a back-compat alias that ranks BELOW the
-  // canonical name but ABOVE the loopback default. The signer wrappers
-  // all share this single resolver.
-  const saved = {
-    MPCD_URL: process.env.MPCD_URL,
-    THRESHOLD_DAEMON_URL: process.env.THRESHOLD_DAEMON_URL,
-  };
-  afterEach(() => {
-    // process.env coerces assignments to strings; explicit delete is
-    // the only way to restore "unset" state.
-    if (saved.MPCD_URL === undefined) delete process.env.MPCD_URL;
-    else process.env.MPCD_URL = saved.MPCD_URL;
-    if (saved.THRESHOLD_DAEMON_URL === undefined) delete process.env.THRESHOLD_DAEMON_URL;
-    else process.env.THRESHOLD_DAEMON_URL = saved.THRESHOLD_DAEMON_URL;
-  });
-  it('falls back to loopback when nothing is set', () => {
-    delete process.env.MPCD_URL;
-    delete process.env.THRESHOLD_DAEMON_URL;
-    expect(defaultMpcdUrl()).toBe('http://127.0.0.1:7300');
-  });
-  it('prefers MPCD_URL when set', () => {
-    process.env.MPCD_URL = 'http://mpcd.lux.local:9000';
-    process.env.THRESHOLD_DAEMON_URL = 'http://thresholdd.lux.local:7300';
-    expect(defaultMpcdUrl()).toBe('http://mpcd.lux.local:9000');
-  });
-  it('falls back to THRESHOLD_DAEMON_URL when MPCD_URL is unset', () => {
-    delete process.env.MPCD_URL;
-    process.env.THRESHOLD_DAEMON_URL = 'http://thresholdd.lux.local:7300';
-    expect(defaultMpcdUrl()).toBe('http://thresholdd.lux.local:7300');
-  });
-});
+// The old defaultMpcdUrl / MPCD_URL / THRESHOLD_DAEMON_URL test block
+// was removed 2026-06-04 when the HTTP transport was deleted alongside
+// the Go dispatcher's HTTP path. Tests now pass an inproc transport
+// directly; production callers wire the ZAP JS client (open blocker).
 
 describe('registry', () => {
   it('lists all six schemes', () => {

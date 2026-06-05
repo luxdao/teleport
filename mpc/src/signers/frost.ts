@@ -1,21 +1,20 @@
 /**
  * FROST threshold Schnorr signer (RFC 9591).
  *
- * Two transports, both real:
+ * Two transports:
  *
  *   - Default: @noble/curves@^2.2 secp256k1_FROST in-process. Fast,
  *     no IPC. Used for the coordinator-mode single-host case.
- *   - Daemon: when MPCD_URL (or THRESHOLD_DAEMON_URL back-compat alias)
- *     is set — or cfg.transport is passed — routes keygen/sign/verify
+ *   - Daemon: when cfg.transport is passed, routes keygen/sign/verify
  *     through luxfi/mpc's production daemon `mpcd`, which embeds the
  *     threshold dispatcher (luxfi/threshold/pkg/thresholdd). The
- *     dispatcher drives protocols/frost's round-based protocol
- *     end-to-end. Wire format: hex-encoded signature compatible with
- *     protocols/frost/sign Signature.MarshalBinary.
+ *     dispatcher consolidated on ZAP byte-passthrough (2026-06-04) —
+ *     the prior HTTP+JSON+hex path was removed. The TS-side ZAP
+ *     client is the open migration blocker, so cfg.transport is the
+ *     only way to wire the daemon path today (tests inject an inproc
+ *     mock; production must pass an explicit ZAP transport).
  *
- * The default in-process path is the canonical one for back-compat;
- * the daemon path exists so byte-equal cross-validation tests can run
- * against the Go primitive.
+ * The default in-process path is the canonical one for back-compat.
  */
 
 import { secp256k1_FROST } from '@noble/curves/secp256k1.js';
@@ -41,15 +40,11 @@ export interface FrostConfig {
   transport?: RpcTransport;
 }
 
-// Opt-in env transport. Returns a transport ONLY when the operator
-// explicitly opts in via env (MPCD_URL or THRESHOLD_DAEMON_URL); a bare
-// constructor with no env and no cfg.transport keeps the local noble
-// path so back-compat callers don't suddenly need a daemon running.
-function envTransport(): RpcTransport | undefined {
-  const url = process.env.MPCD_URL ?? process.env.THRESHOLD_DAEMON_URL;
-  if (!url) return undefined;
-  return { kind: 'http', url };
-}
+// envTransport returned an HTTP transport built from MPCD_URL /
+// THRESHOLD_DAEMON_URL. Removed 2026-06-04: the HTTP path is gone.
+// Callers that want the daemon path now pass cfg.transport
+// explicitly — typically an inproc mock for tests; a ZAP JS client
+// in production once that lands.
 
 export class FrostSigner implements ThresholdSigner {
   readonly scheme = 'frost' as const;
@@ -68,9 +63,8 @@ export class FrostSigner implements ThresholdSigner {
     if (cfg.threshold < 1 || cfg.participants < cfg.threshold) {
       throw new Error('frost: invalid threshold/participants');
     }
-    const transport = cfg.transport ?? envTransport();
-    if (transport) {
-      this.rpc = new RpcClient(transport);
+    if (cfg.transport) {
+      this.rpc = new RpcClient(cfg.transport);
       return;
     }
     this.dealer =

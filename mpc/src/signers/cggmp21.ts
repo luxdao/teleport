@@ -3,19 +3,19 @@
  *
  * Backed by luxfi/mpc's production daemon `mpcd`, which embeds the
  * threshold dispatcher (luxfi/threshold/pkg/thresholdd) on its
- * --threshold-listen port. The TS module is a thin JSON-RPC 2.0
- * client; the daemon owns the protocol state (keygen results indexed
- * by group public-key hex) and runs the in-process CGGMP21 keygen +
- * sign protocols via luxfi/threshold/protocols/cmp.
+ * --threshold-listen port. The dispatcher consolidated on ZAP
+ * byte-passthrough (2026-06-04) — the prior HTTP+JSON+hex path was
+ * removed. The TS-side ZAP client is the open migration blocker.
  *
- * Wire surface (matches the rest of the bus):
+ * Procedures (matched by daemon's cggmp21Scheme):
  *
  *   cggmp21.keygen { threshold, participants } -> { publicKey, shares: [hex] }
  *   cggmp21.sign   { messageHex, pubKeyHex }   -> { signatureHex }
  *   cggmp21.verify { messageHex, signatureHex, pubKeyHex } -> { ok }
  *
- * Daemon URL is selected via defaultMpcdUrl() — MPCD_URL is the
- * canonical env var; THRESHOLD_DAEMON_URL is the back-compat alias.
+ * Tests inject an inproc transport to mock the daemon. Production
+ * callers must wire the ZAP JS client (open blocker) and pass the
+ * resulting transport via cfg.transport.
  */
 
 import {
@@ -26,7 +26,11 @@ import {
 import { RpcClient, RpcTransport, hex, unhex, defaultMpcdTransport } from './rpc';
 
 export interface Cggmp21Config {
-  /** Optional explicit transport (used by tests). Defaults to defaultMpcdTransport(). */
+  /**
+   * Transport. Required for any real round-trip — defaultMpcdTransport()
+   * throws because the HTTP path was removed (2026-06-04) and the ZAP
+   * JS client is the open migration blocker. Tests pass an inproc mock.
+   */
   transport?: RpcTransport;
   /** Pre-bound group public key — skips an extra keygen round-trip. */
   publicKey?: Uint8Array;

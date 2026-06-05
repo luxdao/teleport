@@ -3,12 +3,11 @@
  *
  * Corona is wired through luxfi/mpc's production daemon `mpcd`, which
  * embeds the threshold dispatcher (luxfi/threshold/pkg/thresholdd) on
- * its --threshold-listen port. The dispatcher binds the Corona
- * kernel (luxfi/corona/threshold) into a JSON-RPC 2.0 surface
- * shared with pulsar / cggmp21 / frost / bls. Default endpoint is
- * 127.0.0.1:7300 (process-local IPC).
+ * its --threshold-listen port. The dispatcher consolidated on ZAP
+ * byte-passthrough (2026-06-04) — the prior HTTP+JSON+hex path was
+ * removed. The TS-side ZAP client is the open migration blocker.
  *
- * Methods (matched by daemon's coronaScheme):
+ * Procedures (matched by daemon's coronaScheme):
  *
  *   corona.keygen   { threshold, participants }
  *                   -> { publicKey, shares: [hex...] }
@@ -17,7 +16,9 @@
  *   corona.verify   { messageHex, signatureHex, pubKeyHex }
  *                   -> { ok: boolean }
  *
- * Tests inject an inproc transport to mock the daemon.
+ * Tests inject an inproc transport to mock the daemon. Production
+ * callers must wire the ZAP JS client (open blocker) and pass the
+ * resulting transport via cfg.transport.
  */
 
 import {
@@ -28,7 +29,11 @@ import {
 import { RpcClient, RpcTransport, hex, unhex, defaultMpcdTransport } from './rpc';
 
 export interface CoronaConfig {
-  /** Optional explicit transport. Defaults to defaultMpcdTransport(). */
+  /**
+   * Transport. Required for any real round-trip — defaultMpcdTransport()
+   * throws because the HTTP path was removed (2026-06-04) and the ZAP
+   * JS client is the open migration blocker. Tests pass an inproc mock.
+   */
   transport?: RpcTransport;
   publicKey?: Uint8Array;
 }

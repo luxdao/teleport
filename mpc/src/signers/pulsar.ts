@@ -3,12 +3,11 @@
  *
  * Pulsar is wired through luxfi/mpc's production daemon `mpcd`, which
  * embeds the threshold dispatcher (luxfi/threshold/pkg/thresholdd) on
- * its --threshold-listen port. The dispatcher binds the Pulsar kernel
- * (luxfi/corona/threshold) into a JSON-RPC 2.0 surface shared with the
- * other five threshold schemes; default endpoint is 127.0.0.1:7300
- * (process-local IPC).
+ * its --threshold-listen port. The dispatcher consolidated on ZAP
+ * byte-passthrough (2026-06-04) — the prior HTTP+JSON+hex path was
+ * removed. The TS-side ZAP client is the open migration blocker.
  *
- * Methods (matched by daemon's pulsarScheme):
+ * Procedures (matched by daemon's pulsarScheme):
  *
  *   pulsar.keygen   { threshold, participants }
  *                   -> { publicKey, shares: [hex...] }
@@ -18,8 +17,9 @@
  *                   -> { ok: boolean }
  *
  * Tests inject an inproc transport to mock the daemon and lock the
- * wire format; production callers omit the transport and pick up the
- * MPCD_URL env var (THRESHOLD_DAEMON_URL is the back-compat alias).
+ * wire format; production callers must wire the ZAP JS client (open
+ * blocker) and pass the resulting transport via cfg.transport. The
+ * MPCD_URL / THRESHOLD_DAEMON_URL HTTP knobs are gone.
  */
 
 import {
@@ -30,7 +30,11 @@ import {
 import { RpcClient, RpcTransport, hex, unhex, defaultMpcdTransport } from './rpc';
 
 export interface PulsarConfig {
-  /** Optional explicit transport. Defaults to defaultMpcdTransport(). */
+  /**
+   * Transport. Required for any real round-trip — defaultMpcdTransport()
+   * throws because the HTTP path was removed (2026-06-04) and the ZAP
+   * JS client is the open migration blocker. Tests pass an inproc mock.
+   */
   transport?: RpcTransport;
   /** Bound group public key (lattice — variable length, depends on params). */
   publicKey?: Uint8Array;
