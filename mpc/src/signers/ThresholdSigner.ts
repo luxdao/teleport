@@ -41,7 +41,7 @@ export interface ThresholdSigner {
    *   cggmp21         -> "ECDSA-SECP256K1-CGGMP21"
    *   frost           -> "SCHNORR-SECP256K1-FROST-RFC9591"
    *   pulsar          -> "PULSAR-M-LWE-FIPS204T"
-   *   corona          -> "CORONA-R-LWE-CORONA"
+   *   corona          -> "CORONA-R-LWE"
    *   double-lattice  -> "DOUBLE-LATTICE-PULSAR+CORONA"
    */
   readonly policyId: string;

@@ -408,7 +408,7 @@ describe('corona signer (JSON-RPC wire client)', () => {
     const s = new CoronaSigner({ transport });
     await s.keygenInit({ threshold: 2, participants: 3 });
     expect(s.scheme).toBe('corona');
-    expect(s.policyId).toBe('CORONA-R-LWE-CORONA');
+    expect(s.policyId).toBe(POLICY_ID.corona);
     const m = msg(7);
     const sig = await s.sign(m);
     expect(await s.verify(m, sig)).toBe(true);

@@ -54,7 +54,7 @@ install time under `PROFILE_QUASAR_STRICT_PQ`. The constants live in
 | CGGMP21 ECDSA threshold | `luxfi/threshold/protocols/cmp` | `mpc/src/signers/cggmp21.ts` (JSON-RPC) | UC-secure under DLP + Paillier + RO |
 | FROST Schnorr (RFC 9591) | `@noble/curves@^2.2` (default) or `luxfi/threshold/protocols/frost` (daemon) | `mpc/src/signers/frost.ts` | EUF-CMA under DLP secp256k1 + ROM |
 | Pulsar M-LWE threshold | `luxfi/pulsar` | `mpc/src/signers/pulsar.ts` (JSON-RPC) | M-LWE + M-SIS + ROM (FIPS 204 ML-DSA-65 byte-equivalent output) |
-| Corona R-LWE threshold | `luxfi/corona` | `mpc/src/signers/corona.ts` (JSON-RPC) | R-LWE + ROM (Corona variant with DKG2 + Pulsar-SHA3) |
+| Corona R-LWE threshold | `luxfi/corona` | `mpc/src/signers/corona.ts` (JSON-RPC) | R-LWE + ROM (built on the two-round Corona construction, eprint 2024/1113, with DKG2 + Pulsar-SHA3) |
 | Double-lattice (Pulsar ⊕ Corona) | composition | `mpc/src/signers/doubleLattice.ts` | M-LWE ⊕ R-LWE — breakage of either alone does not forge |
 
 Default scheme under strict-PQ is **double-lattice** (belt-and-braces).

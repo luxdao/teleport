@@ -8,7 +8,7 @@ import "./interfaces/IWarp2Verifier.sol";
 ///         FOR PRODUCTION USE.
 /// @dev    Production verification of Warp 2.0 envelopes (BLS
 ///         aggregate over BLS12-381, ML-DSA-65 per FIPS 204, Pulsar
-///         lattice threshold over the Pulsar / Corona kernel) is
+///         lattice threshold over the Pulsar kernel) is
 ///         performed by Lux EVM precompiles:
 ///
 ///           - BLS12-381 verify     → LP-2311 / EIP-2537

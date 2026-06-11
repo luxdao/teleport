@@ -32,7 +32,8 @@ attestations of the same `messageHash`:
 | CertSet | ML-DSA-65 per validator (FIPS 204, LP-070) | post-quantum identity proof |
 | Pulse   | Pulsar threshold (LP-073)               | post-quantum threshold proof per round |
 
-Pulsar is Lux's Corona variant with DKG2 + Pulsar-SHA3, see
+Pulsar is Lux's lattice threshold scheme, built on the two-round
+Corona construction (eprint 2024/1113), with DKG2 + Pulsar-SHA3, see
 `github.com/luxfi/pulsar`. Together with ML-DSA (FIPS 204) and ML-KEM
 (FIPS 203, used for transport), Warp 2.0 gives Teleport
 post-quantum agility: a break of any single primitive does not

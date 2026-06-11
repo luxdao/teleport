@@ -14,8 +14,10 @@ pragma solidity ^0.8.20;
 ///                       (FIPS 204, LP-070). Variable-size; ~3.3 KB
 ///                       per validator.
 ///           3. Pulse:   Pulsar lattice threshold signature
-///                       (LP-073). Pulsar is Lux's Corona variant
-///                       with DKG2 + Pulsar-SHA3, see
+///                       (LP-073). Pulsar is Lux's lattice threshold
+///                       scheme built on the two-round Corona
+///                       construction (eprint 2024/1113) with
+///                       DKG2 + Pulsar-SHA3, see
 ///                       `github.com/luxfi/pulsar`. Variable-size;
 ///                       ~33 KB Ring-LWE.
 ///

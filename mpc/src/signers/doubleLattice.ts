@@ -2,7 +2,7 @@
  * Double-lattice (Pulsar + Corona) threshold signer.
  *
  * Belt-and-braces post-quantum: both M-LWE (Pulsar / FIPS-204 family)
- * and R-LWE (Corona / Corona) sign the same message; both must
+ * and R-LWE (Corona) sign the same message; both must
  * verify. The combined signature is the concatenation:
  *
  *   sig = u32_be(len(pulsar_sig)) || pulsar_sig || corona_sig

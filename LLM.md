@@ -365,7 +365,7 @@ to the legacy GG18 path. Each scheme exposes `policyId()` for the
 | `cggmp21`        | `ECDSA-SECP256K1-CGGMP21`         | Stub — TODO pick @pier-wallet/mpc-ecdsa-wasm or @leo-003/cggmp-wasm |
 | `frost`          | `SCHNORR-SECP256K1-FROST-RFC9591` | `@noble/curves` `secp256k1_FROST` (real) |
 | `pulsar`         | `PULSAR-M-LWE-FIPS204T`           | JSON-RPC client → luxfi/pulsar daemon   |
-| `corona`         | `CORONA-R-LWE-CORONA`           | JSON-RPC client → luxfi/corona daemon   |
+| `corona`         | `CORONA-R-LWE`                    | JSON-RPC client → luxfi/corona daemon   |
 | `double-lattice` | `DOUBLE-LATTICE-PULSAR+CORONA`    | Composition: u32_be(len)‖pulsar‖corona  |
 
 Adding a scheme = one file in `mpc/src/signers/` + one case in the

@@ -26,7 +26,7 @@ binds three independent attestations into a single envelope:
 |---|---|---|---|
 | Beam | BLS12-381 aggregate | 48 B + signer bitmap | classical fast path (LP-075) |
 | ML-DSA cert set | ML-DSA-65 (FIPS 204) | ~3.3 KB × N validators | per-validator post-quantum identity proof (LP-070) |
-| Pulse | Pulsar threshold (Lux's Corona variant with DKG2 + Pulsar-SHA3) | ~33 KB Ring-LWE | threshold post-quantum proof per round (LP-073) |
+| Pulse | Pulsar threshold (Lux's lattice threshold scheme built on the two-round Corona construction, eprint 2024/1113, with DKG2 + Pulsar-SHA3) | ~33 KB Ring-LWE | threshold post-quantum proof per round (LP-073) |
 
 A quantum break of any single primitive does not let an attacker
 forge a Teleport claim — the destination-chain bridge requires the
@@ -89,7 +89,8 @@ The Lux validator set runs three concurrent attestation pipelines:
    per `signature_aggregator.go`.
 2. **ML-DSA cert set** — each validator emits a FIPS 204 ML-DSA-65
    signature; the set is concatenated into `EnvelopeV2.MLDSACertSet`.
-3. **Pulsar Pulse** — the Pulsar (Corona-variant) lattice threshold
+3. **Pulsar Pulse** — the Pulsar (built on the two-round Corona
+   construction, eprint 2024/1113) lattice threshold
    kernel (`luxfi/pulsar`) produces a single Pulse over the canonical
    transcript built by `pulsar.BuildSigningBytes` (see
    `warp/README.md` §"Pulse path").

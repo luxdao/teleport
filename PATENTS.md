@@ -59,7 +59,7 @@ primitives themselves. Those grants live in the respective primitive
 repositories:
 
 - Pulsar (M-LWE threshold ML-DSA-65): `luxfi/pulsar/PATENTS.md`
-- Corona (R-LWE / Corona): `luxfi/corona/PATENTS.md`
+- Corona (R-LWE): `luxfi/corona/PATENTS.md`
 - FROST: upstream RFC 9591 — no Lux-controlled patents
 - CGGMP21: upstream paper — no Lux-controlled patents
 - ML-DSA-65 / FIPS 204: NIST-controlled standard, no Lux claims
