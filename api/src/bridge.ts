@@ -109,23 +109,21 @@ if (isStrictPQ()) {
   );
 }
 
-// EIP-712 Domain
-const EIP712_DOMAIN = {
-  name: 'TeleportBridge',
-  version: '2',
-};
+// EIP-712 domain + helpers moved to ./bridgeCore so they can be tested
+// without standing up the Express/MongoDB/MPC side effects this module
+// performs on import.
+import {
+  computeClaimId,
+  computeDigest,
+  isValidClaimId,
+  isValidDigest,
+  validateSignatureRequest,
+} from './bridgeCore';
 
 // Bridge ABI for parsing events
 const BRIDGE_ABI = [
   'event BridgeBurned(bytes32 indexed burnId, address indexed token, address indexed sender, uint256 amount, uint256 toChainId, address recipient, bool vault, uint256 nonce)',
 ];
-
-// Claim type hash for EIP-712
-const CLAIM_TYPEHASH = ethers.keccak256(
-  ethers.toUtf8Bytes(
-    'Claim(bytes32 burnTxHash,uint256 logIndex,address token,uint256 amount,uint256 toChainId,address recipient,bool vault,uint256 nonce,uint256 deadline)'
-  )
-);
 
 // ============ Database ============
 
@@ -220,65 +218,8 @@ const parseBurnEvent = async (
 };
 
 // ============ EIP-712 Signing ============
-
-const computeClaimId = (
-  burnTxHash: string,
-  logIndex: number,
-  token: string,
-  amount: bigint,
-  toChainId: bigint,
-  recipient: string,
-  vault: boolean,
-  nonce: bigint,
-  deadline: number
-): string => {
-  return ethers.keccak256(
-    ethers.AbiCoder.defaultAbiCoder().encode(
-      ['bytes32', 'uint256', 'address', 'uint256', 'uint256', 'address', 'bool', 'uint256', 'uint256'],
-      [burnTxHash, logIndex, token, amount, toChainId, recipient, vault, nonce, deadline]
-    )
-  );
-};
-
-const computeDigest = (
-  toChainId: number,
-  bridgeAddress: string,
-  burnTxHash: string,
-  logIndex: number,
-  token: string,
-  amount: bigint,
-  recipient: string,
-  vault: boolean,
-  nonce: bigint,
-  deadline: number
-): string => {
-  // Domain separator
-  const domainSeparator = ethers.keccak256(
-    ethers.AbiCoder.defaultAbiCoder().encode(
-      ['bytes32', 'bytes32', 'bytes32', 'uint256', 'address'],
-      [
-        ethers.keccak256(ethers.toUtf8Bytes('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)')),
-        ethers.keccak256(ethers.toUtf8Bytes(EIP712_DOMAIN.name)),
-        ethers.keccak256(ethers.toUtf8Bytes(EIP712_DOMAIN.version)),
-        toChainId,
-        bridgeAddress,
-      ]
-    )
-  );
-
-  // Struct hash
-  const structHash = ethers.keccak256(
-    ethers.AbiCoder.defaultAbiCoder().encode(
-      ['bytes32', 'bytes32', 'uint256', 'address', 'uint256', 'uint256', 'address', 'bool', 'uint256', 'uint256'],
-      [CLAIM_TYPEHASH, burnTxHash, logIndex, token, amount, toChainId, recipient, vault, nonce, deadline]
-    )
-  );
-
-  // EIP-712 digest
-  return ethers.keccak256(
-    ethers.solidityPacked(['bytes2', 'bytes32', 'bytes32'], ['0x1901', domainSeparator, structHash])
-  );
-};
+// `computeClaimId` and `computeDigest` live in `./bridgeCore`. See that
+// file for the pinned ABI/EIP-712 layouts and unit tests.
 
 // ============ MPC Signing ============
 
@@ -286,8 +227,8 @@ const signWithMPC = async (digest: string, retries = 0): Promise<string> => {
   const maxRetries = settings.MaxRetries || 3;
   const retryDelay = settings.RetryDelayMs || 2000;
 
-  // Validate digest is proper hex
-  if (!/^0x[0-9a-f]{64}$/i.test(digest)) {
+  // Validate digest is proper hex (shared with bridgeCore).
+  if (!isValidDigest(digest)) {
     throw new Error('Invalid digest format');
   }
 
@@ -393,23 +334,12 @@ app.get('/health', (req: Request, res: Response) => {
 // Main signature endpoint - POST only
 app.post('/api/v2/signature', async (req: Request, res: Response) => {
   try {
-    const { burnTxHash, fromChainId, logIndex } = req.body as SignatureRequest;
-
-    // Validate inputs
-    if (!burnTxHash || !/^0x[0-9a-f]{64}$/i.test(burnTxHash)) {
-      res.status(400).json({ error: 'Invalid burnTxHash' });
+    const validated = validateSignatureRequest(req.body);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
       return;
     }
-
-    if (!fromChainId || typeof fromChainId !== 'number') {
-      res.status(400).json({ error: 'Invalid fromChainId' });
-      return;
-    }
-
-    if (typeof logIndex !== 'number' || logIndex < 0) {
-      res.status(400).json({ error: 'Invalid logIndex' });
-      return;
-    }
+    const { burnTxHash, fromChainId, logIndex } = validated;
 
     // Check if already processed
     const existingClaim = await ClaimModel.findOne({
@@ -524,7 +454,7 @@ app.get('/api/v2/claim/:claimId', async (req: Request, res: Response) => {
   try {
     const { claimId } = req.params;
 
-    if (!/^0x[0-9a-f]{64}$/i.test(claimId)) {
+    if (!isValidClaimId(claimId)) {
       res.status(400).json({ error: 'Invalid claimId' });
       return;
     }
