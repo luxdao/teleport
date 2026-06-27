@@ -37,7 +37,9 @@ async function deployFixture() {
     await warp2.getAddress(),
     admin.address, // feeRecipient
     0n,            // feeRate
-    0x01           // minPolicyFlags
+    0x01,          // minPolicyFlags
+    96369,         // networkId — this chain's ZAP source network id
+    "0x0000000000000000000000000000000000000000000000000000000000017871" // sourceChainId (32-byte)
   );
   await bridge.waitForDeployment();
 
