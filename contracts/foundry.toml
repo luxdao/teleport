@@ -1,0 +1,8 @@
+# Foundry profile scoped to the standalone, dependency-free WarpZapDigest
+# library + its Go<->Solidity byte-equality test. Hardhat owns the full
+# OZ-dependent contract suite under contracts/; this only builds the lib.
+[profile.default]
+src = "contracts/lib"
+test = "test/forge"
+out = "forge-out"
+libs = []
