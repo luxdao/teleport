@@ -49,6 +49,12 @@ interface IWarp2Verifier {
         bytes32 messageHash;
         /// @dev Lux network ID of the source chain.
         uint64 sourceChainId;
+        /// @dev ZAP source identity bound by the digest D: the source
+        ///      primary-network id (uint32) and the 32-byte Lux source
+        ///      chain id. BridgeV2 recomputes D from these + the transfer
+        ///      fields and checks it equals `messageHash` (the signed value).
+        uint32  sourceNetworkId;
+        bytes32 sourceChainId32;
         /// @dev Lux network ID of the destination chain. MUST equal
         ///      `block.chainid` of the verifier.
         uint64 destChainId;

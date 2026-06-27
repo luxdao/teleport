@@ -12,6 +12,7 @@ import "@luxfi/p3q-evm/src/IP3QVerifier.sol";
 import "@luxfi/pq-profile-ids/src/OnlyStrictPQ.sol";
 import "@luxfi/pq-profile-ids/src/IPolicyId.sol";
 import "./StrictPQProfileGate.sol";
+import "./lib/WarpZapDigest.sol";
 
 /// @title BridgeV2
 /// @notice Teleport bridge authorised by Lux Warp 2.0 envelopes
@@ -59,6 +60,13 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     ///         UnsignedMessage and is identical to the v1 Message ID
     ///         (see `EnvelopeV2.ID()` in luxfi/warp/envelope.go).
     mapping(bytes32 => bool) public usedMessages;
+
+    /// @notice This chain's Warp ZAP source identity, set once at deploy.
+    ///         The digest D binds the source as (networkId, sourceChainId);
+    ///         `burn` uses these (this chain is the source). They MUST match
+    ///         the values the Lux validator set signs, or no claim verifies.
+    uint32  public immutable networkId;
+    bytes32 public immutable sourceChainId;
 
     /// @notice Token whitelist.
     mapping(address => bool) public allowedTokens;
@@ -178,7 +186,9 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
         address _verifier,
         address _feeRecipient,
         uint256 _feeRate,
-        uint8   _minPolicyFlags
+        uint8   _minPolicyFlags,
+        uint32  _networkId,
+        bytes32 _sourceChainId
     ) {
         if (_admin == address(0))         revert InvalidRecipient();
         if (_verifier == address(0))      revert InvalidVerifier();
@@ -193,6 +203,8 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
         feeRecipient    = _feeRecipient;
         feeRate         = _feeRate;
         minPolicyFlags  = _minPolicyFlags;
+        networkId       = _networkId;
+        sourceChainId   = _sourceChainId;
 
         // Default profile is classical-compat — no PQ gate fires.
         // Admin can switch to strict-PQ once a STARK verifier is wired.
@@ -225,18 +237,21 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
 
         uint256 nonce = burnNonce++;
 
-        // The hash MUST mirror the Warp 2.0 EnvelopeV2.ID() construction
-        // documented in `github.com/luxfi/warp/envelope.go`. See
-        // WARP2_BRIDGE.md §3.1 for the canonical UnsignedMessage layout.
-        messageHash = keccak256(abi.encode(
-            uint64(block.chainid),
+        // D — the canonical Warp ZAP digest, byte-identical to the value the
+        // Lux validator set signs (WarpZapDigest mirrors luxfi/warp
+        // ComputeMessageHash; proven against the sol_compatible fixtures). This
+        // chain is the SOURCE, so its ZAP identity (networkId, sourceChainId) is
+        // bound; vaultIsZero is the negation of `vault` (burn-and-mint == 0x01).
+        messageHash = WarpZapDigest.computeD(
+            networkId,
+            sourceChainId,
             r.destChainId,
             r.token,
             r.amount,
             r.recipient,
-            r.vault,
-            nonce
-        ));
+            !r.vault,
+            uint64(nonce)
+        );
 
         if (r.vault) {
             IERC20(r.token).safeTransferFrom(msg.sender, address(this), r.amount);
@@ -335,16 +350,21 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
         //    one transfer being replayed to authorise a different
         //    mint.
         if (env.destChainId != uint64(block.chainid)) revert InvalidChainId();
-        if (env.sourceChainId != c.sourceChainId)     revert EnvelopeBindingMismatch();
-        bytes32 expected = keccak256(abi.encode(
-            c.sourceChainId,
-            c.destChainId,
+        // Recompute D from the envelope's source identity (networkId,
+        // sourceChainId32) + this claim's transfer fields; it MUST equal the
+        // signed messageHash. D binds the source chain cryptographically, so the
+        // old separate sourceChainId equality check is subsumed. vaultIsZero is
+        // the negation of `vault`.
+        bytes32 expected = WarpZapDigest.computeD(
+            env.sourceNetworkId,
+            env.sourceChainId32,
+            env.destChainId,
             c.token,
             c.amount,
             c.recipient,
-            c.vault,
-            c.nonce
-        ));
+            !c.vault,
+            uint64(c.nonce)
+        );
         if (expected != env.messageHash) revert EnvelopeBindingMismatch();
 
         // 4. Replay protection.
