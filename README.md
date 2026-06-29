@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/hero.svg" alt="teleport" width="880"></p>
+
 # Teleport — Lux Cross-Chain Bridge
 
 Teleport is the canonical cross-chain bridge for Lux Network. It
