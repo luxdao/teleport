@@ -125,7 +125,7 @@ Groth16 rollup of the cert set (LP-105 §"HorizonCertificate").
 | Warp 2.0 envelope         | [`luxfi/warp/envelope.go`](https://github.com/luxfi/warp/blob/main/envelope.go) |
 | Pulsar lattice kernel     | [`github.com/luxfi/pulsar`](https://github.com/luxfi/pulsar) |
 | Bridge architecture spec  | [LP-6332](https://github.com/luxfi/lps/blob/main/LPs/lp-6332-teleport-bridge-architecture-unified-cross-chain-protocol.md) |
-| M-Chain (T-Chain) custody | [LP-7330](https://github.com/luxfi/lps/blob/main/LPs/lp-7330-t-chain-thresholdvm-specification.md) |
+| M-Chain (T-Chain) custody | [LP-7330](https://github.com/luxfi/lps/blob/main/LPs/lp-7330-t-chain-mpcvm-specification.md) |
 | BridgeVM (B-Chain)        | [LP-6331](https://github.com/luxfi/lps/blob/main/LPs/lp-6331-b-chain-bridgevm-specification.md) |
 | Quasar consensus          | [LP-110](https://github.com/luxfi/lps/blob/main/LPs/lp-0110-quasar-consensus.md) |
 | BLS aggregation (Beam)    | [LP-075](https://github.com/luxfi/lps/blob/main/LPs/lp-0075.md) / [LP-118](https://github.com/luxfi/lps/blob/main/LPs/lp-0118-warp-signature-aggregation-protocol.md) |
