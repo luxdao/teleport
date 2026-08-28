@@ -88,10 +88,9 @@ deployment.
 
 ## Contact
 
-Patent inquiries: dev@lux.partners (Lux Partners Limited).
+Patent inquiries: dev@lux.partners (Lux Industries Inc).
 
-Lux Industries, Inc. acts on behalf of Lux Partners Limited for the
-purpose of this grant. Any successor entity inherits the grant.
+This grant is made by Lux Industries Inc. Any successor entity inherits it.
 
 ## Version
 
