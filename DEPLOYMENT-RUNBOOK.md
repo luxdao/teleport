@@ -111,7 +111,7 @@ MPC service for redundancy):
    ```json
    {
      "RPC": {
-       "96369": "http://luxd-headless.lux-mainnet.svc:9630/v1/bc/C/rpc",
+       "96369": "http://luxd-headless.lux-mainnet.svc:9630/v1/chain/C/rpc",
        "1":     "https://eth-rpc.lux.network",
        "8453":  "https://base-rpc.lux.network"
      },
