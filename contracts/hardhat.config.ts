@@ -111,12 +111,12 @@ const config: HardhatUserConfig = {
     }),
     // Lux networks
     lux_mainnet: {
-      url: process.env.LUX_MAINNET_RPC || "https://api.lux.network/v1/bc/C/rpc",
+      url: process.env.LUX_MAINNET_RPC || "https://api.lux.network/v1/chain/C/rpc",
       chainId: 96369,
       accounts: PRIVATE_KEY !== "0x0000000000000000000000000000000000000000000000000000000000000001" ? [PRIVATE_KEY] : []
     },
     lux_testnet: {
-      url: process.env.LUX_TESTNET_RPC || "https://api.lux-test.network/v1/bc/C/rpc",
+      url: process.env.LUX_TESTNET_RPC || "https://api.lux-test.network/v1/chain/C/rpc",
       chainId: 96368,
       accounts: PRIVATE_KEY !== "0x0000000000000000000000000000000000000000000000000000000000000001" ? [PRIVATE_KEY] : []
     }
