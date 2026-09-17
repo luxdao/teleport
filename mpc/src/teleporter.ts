@@ -15,7 +15,7 @@
  * - Proper process management
  */
 
-import express, { Request, Response } from 'express';
+import express, { Request, Response, Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -379,7 +379,7 @@ const signWithMPC = async (digest: string, _attempt = 0): Promise<string> => {
 
 // ============ Express App ============
 
-const app = express();
+const app: Express = express();
 
 app.use(helmet());
 app.use(cors());

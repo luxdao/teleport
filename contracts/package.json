@@ -4,6 +4,7 @@
   "description": "Lux Teleport Bridge Contracts - EIP-712 typed signatures",
   "license": "MIT",
   "scripts": {
+    "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false",
     "compile": "hardhat compile",
     "test": "hardhat test",
     "coverage": "hardhat coverage",
@@ -31,7 +32,7 @@
     "solidity-coverage": "^0.8.14",
     "ts-node": "^10.9.2",
     "typechain": "^8.3.2",
-    "typescript": "^5.7.3"
+    "typescript": "6.0.3"
   },
   "dependencies": {
     "@luxfi/p3q-evm": "file:../../p3q-evm",

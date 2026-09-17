@@ -5,6 +5,7 @@
   "main": "dist/teleporter.js",
   "types": "dist/teleporter.d.ts",
   "scripts": {
+    "typecheck": "../node_modules/tsgo/bin/tsc --noEmit --incremental false",
     "build": "tsc",
     "start": "node dist/teleporter.js",
     "dev": "ts-node src/teleporter.ts",
@@ -32,7 +33,7 @@
     "jest": "^29.7.0",
     "ts-jest": "^29.4.9",
     "ts-node": "^10.9.2",
-    "typescript": "^5.3.3"
+    "typescript": "6.0.3"
   },
   "jest": {
     "preset": "ts-jest",

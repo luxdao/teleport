@@ -44,7 +44,8 @@
   },
   "packageManager": "pnpm@8.11.0",
   "devDependencies": {
-    "prettier": "3"
+    "prettier": "3",
+    "tsgo": "npm:typescript@7.0.2"
   },
   "pnpm": {
     "overrides": {
