@@ -2,6 +2,8 @@
 
 # Teleport — Lux Cross-Chain Bridge
 
+[![Open in Hanzo](https://hanzo.app/badges/open-in-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/luxfi/teleport&ref=main&action=open) [![Edit with Hanzo](https://hanzo.app/badges/edit-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/luxfi/teleport&ref=main&action=edit)
+
 Teleport is the canonical cross-chain bridge for Lux Network. It
 moves assets between Lux primary chains (C-Chain, X-Chain, Z-Chain)
 and external chains (Bitcoin, Ethereum, Base, Arbitrum, Optimism,
