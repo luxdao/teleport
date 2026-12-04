@@ -2,8 +2,8 @@
 pragma solidity ^0.8.20;
 
 import "../contracts/interfaces/IVerifier.sol";
-import "@luxfi/p3q-evm/src/IP3QVerifier.sol";
-import "@luxfi/pq-profile-ids/src/PQProfileIDs.sol";
+import "@luxdao/p3q-evm/src/IP3QVerifier.sol";
+import "@luxdao/pq-profile-ids/src/PQProfileIDs.sol";
 import "../contracts/StrictPQProfileGate.sol";
 
 /// @dev Test-only mock that returns a configured policyId. Lets the

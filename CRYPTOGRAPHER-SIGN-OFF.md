@@ -1,4 +1,4 @@
-# Cryptographer sign-off — luxfi/teleport (Tier A)
+# Cryptographer sign-off — lux.network/teleport (Tier A)
 
 > Independent review of the Teleport bridge endpoint surface at commit
 > `3098d07` (current `main` HEAD prior to this Tier A submission
@@ -14,7 +14,7 @@ bridge endpoint, subject to the five disclosure / pre-publish gates in
 the "Gates" section below.
 
 The repository's strict-PQ profile gate (`StrictPQProfileGate.sol` +
-`OnlyStrictPQ` modifier from `@luxfi/pq-profile-ids`), the six-scheme
+`OnlyStrictPQ` modifier from `@luxdao/pq-profile-ids`), the six-scheme
 threshold-signer bus (`mpc/src/signers/`), and the EXTCODEHASH allow-
 list (`allowedVerifierCodeHashes`) jointly close the install-time
 attack surface that prior reviews flagged. The construction is
@@ -37,7 +37,7 @@ defects.
   - `BridgeV2.sol` — v2 Warp 2.0 envelope bridge, PQ-default ready,
     EXTCODEHASH allow-list, dual admin role split.
   - `StrictPQProfileGate.sol` — single-function refusal helper,
-    re-exporting `@luxfi/pq-profile-ids`.
+    re-exporting `@luxdao/pq-profile-ids`.
   - `Warp2VerifierStub.sol` — dev / test stub, clearly labelled
     "NOT FOR PRODUCTION USE".
   - `ERC20B.sol`, `LBTC.sol`, `LETH.sol`, `LUXD.sol`,
@@ -46,7 +46,7 @@ defects.
 - **Off-chain services**:
   - `api/src/bridge.ts` — Express oracle service, ECDSA EIP-712 path.
   - `api/src/pq/pqSigner.ts` — ML-DSA-65 envelope signing,
-    cSHAKE256 digest, customization strings pinned to `@luxfi/wallet`.
+    cSHAKE256 digest, customization strings pinned to `@luxdao/wallet`.
   - `mpc/src/teleporter.ts` — Express MPC service, threshold-signer
     dispatch.
   - `mpc/src/signers/` — six implementations behind one
@@ -60,7 +60,7 @@ defects.
   - `mpc/src/signers/rpc.ts` — JSON-RPC 2.0 client with
     `MPCD_URL` / `THRESHOLD_DAEMON_URL` env resolution.
   - `mpc/src/signers/ThresholdSigner.ts` — common interface,
-    `POLICY_ID` mapping imported from `@luxfi/pq-profile-ids-ts`.
+    `POLICY_ID` mapping imported from `@luxdao/pq-profile-ids-ts`.
   - `mpc/src/signers/index.ts` — registry + `resolveSchemeFromEnv`
     with fail-closed semantics on unset `LUX_PROFILE`.
 - **Tests**:
@@ -72,11 +72,11 @@ defects.
   - `mpc/__tests__/signers.test.ts` — 31 cases across the registry,
     `LUX_PROFILE` derivation, per-scheme suites.
   - `api/src/pq/pqSigner.test.ts` — ML-DSA-65 envelope serializer +
-    digest KAT against pinned `@luxfi/wallet` constants.
+    digest KAT against pinned `@luxdao/wallet` constants.
 - **External dependencies**:
-  - `@luxfi/pq-profile-ids` (Solidity + TS) — canonical profile /
+  - `@luxdao/pq-profile-ids` (Solidity + TS) — canonical profile /
     policy IDs.
-  - `@luxfi/p3q-evm` — audit-gated P3Q verifier stub (always
+  - `@luxdao/p3q-evm` — audit-gated P3Q verifier stub (always
     rejects until post-audit bodies ship).
   - `@noble/curves@^2.2`, `@noble/hashes@^2.2` — secp256k1, FROST,
     cSHAKE256.
@@ -94,13 +94,13 @@ defects.
 #### A1. Strict-PQ gate is decomplected
 
 The gate is `refuseUnderStrictPQ(bytes32 profile, IVerifier verifier)`,
-defined once in `@luxfi/pq-profile-ids/src/OnlyStrictPQ.sol`, re-exported
+defined once in `@luxdao/pq-profile-ids/src/OnlyStrictPQ.sol`, re-exported
 from `StrictPQProfileGate.sol`. Both entrypoints (`claim` via the
 `onlyStrictPQ` modifier, `claimWithProof` via an inline
 `_refuseUnderStrictPQ` call) route through the same helper. The
 canonical constants (`PROFILE_*`, `POLICY_*`) are imported from a
 single npm package; the Go side reads the same constants from
-`@luxfi/pq-profile-ids-ts`.
+`@luxdao/pq-profile-ids-ts`.
 
 Decomplecting verdict: **passes**. No braiding of policy and
 verification. The verifier calls `verify()`; the gate calls
@@ -209,7 +209,7 @@ Verdict: **passes**.
 #### B2. cSHAKE256 customization is pinned
 
 `api/src/pq/pqSigner.ts` reproduces the cSHAKE256 customization
-strings from `@luxfi/wallet` byte-for-byte:
+strings from `@luxdao/wallet` byte-for-byte:
 
 ```
 CSHAKE_CUSTOMIZATION_TX         = "LUX/WALLET/TX/V1"
@@ -219,7 +219,7 @@ ACCOUNT_ID_LABEL                = "LUX_ACCOUNT_V1"
 WALLET_SCHEME_MLDSA65           = 0x42
 ```
 
-The KAT in `pqSigner.test.ts` asserts equality with the `@luxfi/wallet`
+The KAT in `pqSigner.test.ts` asserts equality with the `@luxdao/wallet`
 exports. A drift on either side fails the KAT — the byte-level invariant
 is locked in.
 
@@ -270,8 +270,8 @@ Verdict: **passes**.
 
 The Solidity surface is not subject to a constant-time guarantee (EVM
 gas leaks per opcode). The off-chain PQ primitives carry their own
-constant-time evidence in `luxfi/pulsar/CRYPTOGRAPHER-SIGN-OFF.md` and
-`luxfi/corona/docs/mptc/`. Teleport does not weaken these guarantees
+constant-time evidence in `lux.network/pulsar/CRYPTOGRAPHER-SIGN-OFF.md` and
+`lux.network/corona/docs/mptc/`. Teleport does not weaken these guarantees
 — the JSON-RPC client to `mpcd` does not introduce a side channel.
 
 The ECDSA path uses `gg18_sign_client` (spawn-based) — its constant-
@@ -331,13 +331,13 @@ deliverable; none are algorithmic.
 ### GATE-1 — KAT cross-validation between TS and Go for ML-DSA-65 envelope
 
 **Status: OPEN.** The TS-side `pqSigner.ts` reproduces the cSHAKE256
-customization strings byte-for-byte from `@luxfi/wallet`. The Go side
-in `github.com/luxfi/sdk/wallet/account` is the canonical source.
-The test in `pqSigner.test.ts` asserts equality with the `@luxfi/wallet`
+customization strings byte-for-byte from `@luxdao/wallet`. The Go side
+in `lux.network/sdk/wallet/account` is the canonical source.
+The test in `pqSigner.test.ts` asserts equality with the `@luxdao/wallet`
 exports but does NOT execute a Go-side computation as a comparator.
 
 **Closure**: add a fixture file (`testdata/envelope_kat.json`) with at
-least 16 vectors generated from the Go side (`luxfi/sdk` test harness),
+least 16 vectors generated from the Go side (`lux.network/sdk` test harness),
 checked into the repo. The TS-side test reads the fixture and asserts
 byte-equality. This locks the wire format in both directions: any
 change on either side must update the fixture, which is visible in
@@ -367,7 +367,7 @@ deployment.
 
 **Status: OPEN.** `DEPLOYMENT-RUNBOOK.md` §5 describes the LSS
 rotation flow. The integration test (an end-to-end ceremony driven by
-`mpcd` test infra) lives in `luxfi/mpc` (the daemon's own repo), not
+`mpcd` test infra) lives in `lux.network/mpc` (the daemon's own repo), not
 in `teleport`.
 
 **Closure**: a teleport-side integration test that mocks `mpcd` and
@@ -402,7 +402,7 @@ migration (`WARP2_BRIDGE.md` §6) require the Lux EVM precompile suite:
 - LP-2312 (Pulsar threshold precompile) — required for Phase 4 Pulse
   verification.
 
-**Closure**: when LP-2517 and LP-2312 ship in `luxfi/geth` (or the
+**Closure**: when LP-2517 and LP-2312 ship in `lux.network/geth` (or the
 Lux EVM successor), the bridge MUST verify the wire format with a
 real precompile dispatcher contract replacing `Warp2VerifierStub.sol`.
 Add a per-precompile integration test that exercises the dispatcher

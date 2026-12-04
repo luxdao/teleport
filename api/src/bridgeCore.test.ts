@@ -1,5 +1,5 @@
 /**
- * bridgeCore tests — closes luxfi/teleport#1 ("Bridge needs tests").
+ * bridgeCore tests — closes lux.network/teleport#1 ("Bridge needs tests").
  *
  * The original `bridge.ts` Express handler held its EIP-712 helpers
  * and validators inline. Pulling them out into `./bridgeCore` lets us

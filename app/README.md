@@ -7,7 +7,7 @@ Lux Teleport React UI.
 Clone the project.
 
 ```
-git clone https://github.com/luxfi/teleport-app
+git clone https://github.com/luxdao/teleport-app
 ```
 
 Install dependencies and build.

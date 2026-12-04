@@ -9,7 +9,7 @@ admin path, KMS-backed signer keys — and ships a minimal, audit-clean
 implementation that exercises every security primitive.
 
 Production deployment lives in `~/work/lux/bridge`: same protocol, same
-contracts, plus the multi-tenant SDK (`@luxfi/bridge`), the deployment
+contracts, plus the multi-tenant SDK (`@luxdao/bridge`), the deployment
 binaries, the operator tooling, and the chain-specific manifests. If you
 are looking for the production bridge runtime, go there. If you are
 looking for the protocol spec, the security model, or the canonical
@@ -31,7 +31,7 @@ The two repos are kept aligned on:
 | Concern | Reference (`lux/teleport`) | Production (`lux/bridge`) |
 |---|---|---|
 | Audience | protocol spec + minimal impl | white-label tenants + operators |
-| SDK | none — direct contracts + scripts | `@luxfi/bridge` (npm) + `mountBridge()` |
+| SDK | none — direct contracts + scripts | `@luxdao/bridge` (npm) + `mountBridge()` |
 | Contracts | `contracts/contracts/` (mirror of `standard/contracts/bridge/`) | imports `standard/contracts/bridge/` |
 | MPC | 3-node devnet topology | 2-of-3 m-chain (user) + separate private MPC (treasury) |
 | Auth | dev creds | IAM (OIDC) + JWKS validation through Lux Gateway |
@@ -364,8 +364,8 @@ to the legacy GG18 path. Each scheme exposes `policyId()` for the
 | `ecdsa`          | `ECDSA-SECP256K1-GG18`            | spawn(gg18_sign_client) — existing flow |
 | `cggmp21`        | `ECDSA-SECP256K1-CGGMP21`         | Stub — TODO pick @pier-wallet/mpc-ecdsa-wasm or @leo-003/cggmp-wasm |
 | `frost`          | `SCHNORR-SECP256K1-FROST-RFC9591` | `@noble/curves` `secp256k1_FROST` (real) |
-| `pulsar`         | `PULSAR-M-LWE-FIPS204T`           | JSON-RPC client → luxfi/pulsar daemon   |
-| `corona`         | `CORONA-R-LWE`                    | JSON-RPC client → luxfi/corona daemon   |
+| `pulsar`         | `PULSAR-M-LWE-FIPS204T`           | JSON-RPC client → lux.network/pulsar daemon   |
+| `corona`         | `CORONA-R-LWE`                    | JSON-RPC client → lux.network/corona daemon   |
 | `double-lattice` | `DOUBLE-LATTICE-PULSAR+CORONA`    | Composition: u32_be(len)‖pulsar‖corona  |
 
 Adding a scheme = one file in `mpc/src/signers/` + one case in the
@@ -557,10 +557,10 @@ Essential for Groth16 SNARK verification. Lux EVM chains have these active from 
 | 0x08 | ECPAIRING | 45,000 + 34,000/pair | Active |
 
 **Verification:**
-- `github.com/luxfi/geth/core/vm/contracts.go` contains full implementation
+- `lux.network/geth/core/vm/contracts.go` contains full implementation
 - `params.Bn256AddGasIstanbul = 150` (EIP-1108 repricing)
 - Fork config: `berlinBlock: 0` means EIP-1108 pricing is active
-- Both evm and coreth import from `github.com/luxfi/geth/core/vm`
+- Both evm and coreth import from `lux.network/geth/core/vm`
 
 ### BLS12-381 (EIP-2537) - Ready for Prague ✅
 
@@ -615,8 +615,8 @@ function verifyQuasarSignature(
     // Uses 0x0f BLS12-381 pairing precompile
     // Requires Prague upgrade
     // NOT canonical under LUX_STRICT_E2E_PQ — strict-PQ chains use
-    // Pulsar / Pulsar-M threshold signatures (luxfi/pulsar,
-    // luxfi/pulsar-m) instead of BLS aggregates for finality.
+    // Pulsar / Pulsar-M threshold signatures (lux.network/pulsar,
+    // lux.network/pulsar-m) instead of BLS aggregates for finality.
 }
 ```
 

@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 /// @title IWarp2Verifier
 /// @notice On-chain verifier for Lux Warp 2.0 envelopes.
 /// @dev    The Warp 2.0 envelope is the canonical cross-chain
-///         attestation format defined in `github.com/luxfi/warp`
+///         attestation format defined in `lux.network/warp`
 ///         (`envelope.go`, `EnvelopeV2`). It carries three
 ///         independently-verifiable attestation lanes:
 ///
@@ -18,7 +18,7 @@ pragma solidity ^0.8.20;
 ///                       scheme built on the two-round Corona
 ///                       construction (eprint 2024/1113) with
 ///                       DKG2 + Pulsar-SHA3, see
-///                       `github.com/luxfi/pulsar`. Variable-size;
+///                       `lux.network/pulsar`. Variable-size;
 ///                       ~33 KB Ring-LWE.
 ///
 ///         Production verification is implemented as a Lux EVM
@@ -35,11 +35,11 @@ pragma solidity ^0.8.20;
 ///           - Envelope.destChainId == block.chainid
 ///           - the source-chain validator set at envelope.epoch
 ///         in keeping with `warp.VerifyV2` semantics
-///         (see `github.com/luxfi/warp/envelope.go`).
+///         (see `lux.network/warp/envelope.go`).
 interface IWarp2Verifier {
     /// @notice Encoded Warp 2.0 envelope as it appears on the
     ///         destination chain. Fields mirror `EnvelopeV2` in
-    ///         `github.com/luxfi/warp/envelope.go` minus the RLP
+    ///         `lux.network/warp/envelope.go` minus the RLP
     ///         framing — the verifier consumes the structured form,
     ///         not the wire bytes, so the calling contract can
     ///         hash-bind into the claim it authorises.

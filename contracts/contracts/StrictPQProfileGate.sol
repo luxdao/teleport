@@ -2,13 +2,13 @@
 pragma solidity ^0.8.20;
 
 import "./interfaces/IVerifier.sol";
-import "@luxfi/pq-profile-ids/src/PQProfileIDs.sol";
-import "@luxfi/pq-profile-ids/src/IPolicyId.sol";
+import "@luxdao/pq-profile-ids/src/PQProfileIDs.sol";
+import "@luxdao/pq-profile-ids/src/IPolicyId.sol";
 
 /// @title StrictPQProfileGate
 /// @notice ONE function in ONE place that refuses non-PQ verifiers in
 ///         the Z-Chain proof slot under `PROFILE_QUASAR_STRICT_PQ`.
-/// @dev    Constants are imported from the canonical luxfi/pq-profile-ids
+/// @dev    Constants are imported from the canonical lux.network/pq-profile-ids
 ///         npm package — the single source of truth shared with Go and
 ///         TypeScript. This library is the historical Teleport-local
 ///         entry point; downstream code may also use the OnlyStrictPQ

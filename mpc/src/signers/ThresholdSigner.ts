@@ -67,7 +67,7 @@ export interface ThresholdSigner {
   keygenFinish?(): Promise<KeygenOutput>;
 }
 
-// Canonical scheme strings live in @luxfi/pq-profile-ids-ts — single
+// Canonical scheme strings live in @luxdao/pq-profile-ids-ts — single
 // source of truth shared with the on-chain gate and the Go side.
 import {
   SCHEME_ECDSA_GG18,
@@ -76,7 +76,7 @@ import {
   SCHEME_PULSAR_M_LWE,
   SCHEME_CORONA_R_LWE,
   SCHEME_DOUBLE_LATTICE,
-} from '@luxfi/pq-profile-ids-ts';
+} from '@luxdao/pq-profile-ids-ts';
 
 /** Helper: scheme -> default policyId mapping (single source of truth). */
 export const POLICY_ID: Record<SchemeName, string> = {

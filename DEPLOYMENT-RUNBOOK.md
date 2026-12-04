@@ -1,4 +1,4 @@
-# DEPLOYMENT-RUNBOOK — luxfi/teleport
+# DEPLOYMENT-RUNBOOK — lux.network/teleport
 
 Operator-facing runbook for deploying and operating a Teleport bridge
 instance. Covers initial deployment, MPC ceremony bootstrap, relay

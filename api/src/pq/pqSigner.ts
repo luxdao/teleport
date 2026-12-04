@@ -2,9 +2,9 @@
  * pqSigner — ML-DSA-65 signing path for the Teleport API.
  *
  * Mirrors the wallet-side `PQAccount` / `signTx` shape from
- * `@luxfi/wallet` (`pkgs/wallet/src/features/wallet/pq/pqAccount.ts`,
+ * `@luxdao/wallet` (`pkgs/wallet/src/features/wallet/pq/pqAccount.ts`,
  * v1.0.11 onwards). The on-the-wire signing-bytes layout is fixed by
- * the Go side (`github.com/luxfi/sdk/wallet/account`) and the wallet
+ * the Go side (`lux.network/sdk/wallet/account`) and the wallet
  * pkg pins the cSHAKE customization strings. This module imports those
  * exact constants so a wire-incompatible regression on either side
  * will fail the KAT in `pqSigner.test.ts`.
@@ -21,11 +21,11 @@
 import { cshake256 } from '@noble/hashes/sha3-addons';
 
 // ─── Pinned cSHAKE customization strings ──────────────────────────
-// MUST be byte-identical to `@luxfi/wallet`'s pqAccount module. The
+// MUST be byte-identical to `@luxdao/wallet`'s pqAccount module. The
 // values are reproduced here (NOT re-derived) because importing from
-// `@luxfi/wallet/src/features/wallet/pq` would pull in the wallet
+// `@luxdao/wallet/src/features/wallet/pq` would pull in the wallet
 // package's React Native dep graph. The KAT in `pqSigner.test.ts`
-// asserts equality with `@luxfi/wallet`'s exported constants — if the
+// asserts equality with `@luxdao/wallet`'s exported constants — if the
 // wallet pkg ever rolls the V1 strings forward, the KAT fails and
 // this file must be updated in lock-step.
 export const CSHAKE_CUSTOMIZATION_TX = 'LUX/WALLET/TX/V1';

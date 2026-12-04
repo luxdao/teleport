@@ -1,4 +1,4 @@
-# CHANGELOG — luxfi/teleport
+# CHANGELOG — lux.network/teleport
 
 All notable changes to the Teleport bridge endpoint surface are
 recorded here, with explicit cross-references to security findings
@@ -65,9 +65,9 @@ date).
   `Bridge.sol` (commit `0f8408b`).
 - `Warp2VerifierStub.sol` for development / testing.
 - `StrictPQProfileGate.sol` re-exporting the canonical
-  `@luxfi/pq-profile-ids/src/PQProfileIDs.sol` constants (commit
+  `@luxdao/pq-profile-ids/src/PQProfileIDs.sol` constants (commit
   `dd59d5b`).
-- `OnlyStrictPQ` modifier from `@luxfi/pq-profile-ids` consumed by
+- `OnlyStrictPQ` modifier from `@luxdao/pq-profile-ids` consumed by
   `BridgeV2` (commit `dd59d5b`).
 - Six-scheme threshold-signer bus in `mpc/src/signers/`:
   - `ecdsa.ts` — GG18 spawn-based ECDSA (legacy, byte-identical).
@@ -82,7 +82,7 @@ date).
   (`resolveSchemeFromEnv`). Adding a scheme = one file + one case in
   registry (commit `6678f8d`).
 - `api/src/pq/pqSigner.ts` — ML-DSA-65 envelope signing path with
-  pinned cSHAKE customization strings matching `@luxfi/wallet`
+  pinned cSHAKE customization strings matching `@luxdao/wallet`
   (commit `62b6781`).
 - `LUX_PROFILE` env-var contract: one of `quasar-strict-pq`,
   `classical-compat`, `hybrid`. Fail-closed when unset. Replaces the
@@ -108,7 +108,7 @@ date).
 - `mpc/` MPC service now retargets all signers at `mpcd` JSON-RPC
   (canonical env var `MPCD_URL`; legacy `THRESHOLD_DAEMON_URL` is a
   back-compat alias) (commit `641858c`).
-- `@luxfi/p3q-evm` is now consumed upstream from its standalone repo;
+- `@luxdao/p3q-evm` is now consumed upstream from its standalone repo;
   the previous in-repo P3Q verifier stub has been removed (commits
   `2f96688`, `6b395dc`).
 

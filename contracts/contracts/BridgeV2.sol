@@ -8,9 +8,9 @@ import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "./IBridgeToken.sol";
 import "./interfaces/IWarp2Verifier.sol";
 import "./interfaces/IVerifier.sol";
-import "@luxfi/p3q-evm/src/IP3QVerifier.sol";
-import "@luxfi/pq-profile-ids/src/OnlyStrictPQ.sol";
-import "@luxfi/pq-profile-ids/src/IPolicyId.sol";
+import "@luxdao/p3q-evm/src/IP3QVerifier.sol";
+import "@luxdao/pq-profile-ids/src/OnlyStrictPQ.sol";
+import "@luxdao/pq-profile-ids/src/IPolicyId.sol";
 import "./StrictPQProfileGate.sol";
 import "./lib/WarpZapDigest.sol";
 
@@ -58,7 +58,7 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     /// @notice Replay protection: env.messageHash => consumed.
     ///         The Warp 2.0 envelope ID is keccak256 of the canonical
     ///         UnsignedMessage and is identical to the v1 Message ID
-    ///         (see `EnvelopeV2.ID()` in luxfi/warp/envelope.go).
+    ///         (see `EnvelopeV2.ID()` in lux.network/warp/envelope.go).
     mapping(bytes32 => bool) public usedMessages;
 
     /// @notice This chain's Warp ZAP source identity, set once at deploy.
@@ -94,7 +94,7 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
 
     /// @notice P3Q verifier for `claimWithProof`. Default is the
     ///         audit-gated stub which rejects every proof. Real
-    ///         verifier ships post-`luxfi/p3q` audit.
+    ///         verifier ships post-`lux.network/p3q` audit.
     IP3QVerifier public p3qVerifier;
 
     /// @notice EXTCODEHASH allow-list for verifier contracts installed
@@ -238,7 +238,7 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
         uint256 nonce = burnNonce++;
 
         // D — the canonical Warp ZAP digest, byte-identical to the value the
-        // Lux validator set signs (WarpZapDigest mirrors luxfi/warp
+        // Lux validator set signs (WarpZapDigest mirrors lux.network/warp
         // ComputeMessageHash; proven against the sol_compatible fixtures). This
         // chain is the SOURCE, so its ZAP identity (networkId, sourceChainId) is
         // bound; vaultIsZero is the negation of `vault` (burn-and-mint == 0x01).
@@ -289,7 +289,7 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
         onlyStrictPQ(activeProfile, IPolicyId(address(activeVerifier)))
     {
         // Profile gate runs via the `onlyStrictPQ` modifier (from
-        // @luxfi/pq-profile-ids/src/OnlyStrictPQ.sol) — single reusable
+        // @luxdao/pq-profile-ids/src/OnlyStrictPQ.sol) — single reusable
         // place for the BN254/BLS family refusal. Verifier behaviour
         // and admissibility policy stay decomplected.
         _processClaim(env, c);
@@ -300,7 +300,7 @@ contract BridgeV2 is AccessControl, ReentrancyGuard, Pausable, OnlyStrictPQ {
     /// @dev    Strict-PQ flow:
     ///           1. Profile gate refuses non-PQ verifiers in the slot.
     ///           2. P3Q verifier checks `proof` against the envelope
-    ///              hash. Until `luxfi/p3q` ships its post-audit
+    ///              hash. Until `lux.network/p3q` ships its post-audit
     ///              bodies, the default verifier is `P3QVerifierStub`
     ///              which always rejects (`AuditGatedReject` event).
     ///           3. Existing envelope-binding + mint logic runs.

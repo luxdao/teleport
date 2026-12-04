@@ -14,7 +14,7 @@ Lux Teleport nodes have the following key features:
 Clone the repository on all signers.
 
 ```
-git clone https://github.com/luxfi/teleport
+git clone https://github.com/luxdao/teleport
 ```
 
 Install rust on all nodes.
@@ -66,4 +66,4 @@ Run the node with:
 npm run node
 ```
 
-The [Lux Bridge](https://github.com/luxfi/bridge) map be used to interact with this MPC network.
+The [Lux Bridge](https://github.com/luxdao/bridge) map be used to interact with this MPC network.

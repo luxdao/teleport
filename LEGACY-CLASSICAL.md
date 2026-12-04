@@ -43,7 +43,7 @@ The profile is set via the `LUX_PROFILE` environment variable:
 
 There is no fourth option. The off-chain resolver
 (`mpc/src/signers/index.ts`) and the on-chain gate
-(`StrictPQProfileGate.sol` via `@luxfi/pq-profile-ids`) read the same
+(`StrictPQProfileGate.sol` via `@luxdao/pq-profile-ids`) read the same
 profile constants from the same canonical package, so the two sides
 cannot drift.
 
@@ -232,4 +232,4 @@ BLS12-381 ones), which is the back-compat handle.
 - `SPEC.md` §3 — Strict-PQ profile gate
 - `SPEC.md` §4.2 — MPC profile resolution
 - `CRYPTOGRAPHER-SIGN-OFF.md` — Gate analysis
-- `@luxfi/pq-profile-ids` — Canonical profile / policy ID constants
+- `@luxdao/pq-profile-ids` — Canonical profile / policy ID constants

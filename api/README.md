@@ -12,7 +12,7 @@ Lux Teleport has the following features:
 Clone the repository on all signers.
 
 ```
-git clone https://github.com/luxfi/teleport
+git clone https://github.com/luxdao/teleport
 ```
 
 Install rust and mongoDB on all nodes.
@@ -101,4 +101,4 @@ Run the Lux Teleport  node with:
 npm run node
 ```
 
-The [Teleport App](https://github.com/luxfi/teleport-app) can be used to interact with this MPC network.
+The [Teleport App](https://github.com/luxdao/teleport-app) can be used to interact with this MPC network.

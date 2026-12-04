@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 /// @title TeleportZap
 /// @notice Canonical Lux Warp ZAP codec for the Teleport binding, mirrored
 ///         byte-for-byte from the Go reference implementation
-///         (`github.com/luxfi/warp`, branch feat/warp-zap-native):
+///         (`lux.network/warp`, branch feat/warp-zap-native):
 ///
 ///           - teleport/payload.go  — the fixed 90-byte Teleport payload
 ///           - message.go           — SignedCore.marshalZAP (the c14n

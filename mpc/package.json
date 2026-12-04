@@ -14,7 +14,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@luxfi/pq-profile-ids-ts": "file:../../pq-profile-ids/ts",
+    "@luxdao/pq-profile-ids-ts": "file:../../pq-profile-ids/ts",
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
     "cors": "^2.8.5",

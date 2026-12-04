@@ -3,7 +3,7 @@ pragma solidity ^0.8.20;
 
 /// @title WarpZapDigest
 /// @notice Canonical Warp ZAP message digest D, byte-identical to the Go
-///         reference (github.com/luxfi/warp: message.go marshalZAP +
+///         reference (lux.network/warp: message.go marshalZAP +
 ///         teleport/payload.go ComputeMessageHash). HARD-FORK LOCKSTEP — the
 ///         on-chain bridge MUST recompute the SAME D the Lux validator set
 ///         signed, or no cross-chain message ever verifies.

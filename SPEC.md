@@ -1,7 +1,7 @@
-# SPEC — luxfi/teleport
+# SPEC — lux.network/teleport
 
 Bridge state machine, custody MPC ceremonies, oracle attestation, and
-relay protocol for `luxfi/teleport`. Authoritative reference for the
+relay protocol for `lux.network/teleport`. Authoritative reference for the
 on-chain endpoint contracts (`Bridge.sol`, `BridgeV2.sol`,
 `StrictPQProfileGate.sol`) and the off-chain services (`api/`, `mpc/`).
 
@@ -90,7 +90,7 @@ Algorithm:
 6. Compute `messageHash = keccak256(abi.encode(
    uint64(block.chainid), r.destChainId, r.token, r.amount,
    r.recipient, r.vault, nonce))`. This MUST equal
-   `luxfi/warp.EnvelopeV2.ID()` for the corresponding unsigned message.
+   `lux.network/warp.EnvelopeV2.ID()` for the corresponding unsigned message.
 7. Effect: if `r.vault` then `safeTransferFrom(msg.sender, this, amount)`;
    else `IBridgeToken(r.token).bridgeBurn(msg.sender, amount)`.
 8. Emit `BridgeBurnedV2(messageHash, token, sender, amount,
@@ -131,7 +131,7 @@ ClaimData {
 Algorithm:
 
 0. **Profile gate.** `onlyStrictPQ(activeProfile, IPolicyId(activeVerifier))`
-   modifier from `@luxfi/pq-profile-ids/src/OnlyStrictPQ.sol`. Under
+   modifier from `@luxdao/pq-profile-ids/src/OnlyStrictPQ.sol`. Under
    `PROFILE_CLASSICAL_COMPAT` the gate is a no-op; under
    `PROFILE_QUASAR_STRICT_PQ` the verifier MUST carry a PQ `policyId`
    (`POLICY_STARK_FRI_SHA3_PQ` or `POLICY_MLDSA65_FIPS204`) AND its
@@ -189,7 +189,7 @@ is correctness.
 
 Single canonical function:
 `refuseUnderStrictPQ(bytes32 profile, IVerifier verifier)` defined in
-`@luxfi/pq-profile-ids/src/OnlyStrictPQ.sol` and re-exported from
+`@luxdao/pq-profile-ids/src/OnlyStrictPQ.sol` and re-exported from
 `StrictPQProfileGate.sol` for back-compat.
 
 ```
@@ -221,9 +221,9 @@ options that an admin might wire by accident):
 | `POLICY_PLONK_BN254`   | PLONK over BN254 |
 | `POLICY_KZG_BLS12381`  | KZG over BLS12-381 |
 
-These refusal constants live in `@luxfi/pq-profile-ids/src/PQProfileIDs.sol`
+These refusal constants live in `@luxdao/pq-profile-ids/src/PQProfileIDs.sol`
 as the **single source of truth**. The Go side reads the same constants
-from `@luxfi/pq-profile-ids-ts`; the TS-side resolver (`mpc/src/signers/index.ts`)
+from `@luxdao/pq-profile-ids-ts`; the TS-side resolver (`mpc/src/signers/index.ts`)
 imports them from the same package so the two sides cannot drift.
 
 ## 4. Off-chain pipeline
@@ -254,7 +254,7 @@ unset                         → strict-PQ off (classical-compat default for ba
 ```
 
 The PQ signing path (`signEnvelope`) uses the SAME byte layout as
-`@luxfi/wallet/pkgs/wallet/src/features/wallet/pq/pqAccount.ts`:
+`@luxdao/wallet/pkgs/wallet/src/features/wallet/pq/pqAccount.ts`:
 
 ```
 envelope_bytes = u32be(burnChainID) || u32be(claimChainID)
@@ -354,7 +354,7 @@ out-of-band parameter knowledge.
 
 ## 5. Custody — M-Chain integration
 
-External-asset custody is delegated to M-Chain (`luxfi/mpc/mpcd`).
+External-asset custody is delegated to M-Chain (`lux.network/mpc/mpcd`).
 The protocol surface is:
 
 ```
@@ -382,7 +382,7 @@ its own audit trail.
 
 ### 6.1 v1 → v2 envelope
 
-Per `luxfi/warp/envelope.go` line 88-95, Warp 1.x bytes do not parse as
+Per `lux.network/warp/envelope.go` line 88-95, Warp 1.x bytes do not parse as
 v2 (leading 0x02 mismatch). `messageHash` is preserved across v1 and
 v2 envelopes for the same `(sourceChainId, destChainId, payload)`
 tuple. The destination-chain `usedMessages[messageHash]` replay set
@@ -391,7 +391,7 @@ catches cross-version reuse.
 ### 6.2 ECDSA → ML-DSA-65 envelope
 
 The signing-bytes layout (`envelope_bytes` above) is fixed by the Go
-side (`github.com/luxfi/sdk/wallet/account`). The TS-side `pqSigner.ts`
+side (`lux.network/sdk/wallet/account`). The TS-side `pqSigner.ts`
 reproduces it byte-for-byte; the KAT in `pqSigner.test.ts` asserts
 equality. A KAT failure on either side blocks the wire format from
 diverging.
@@ -405,12 +405,12 @@ The byte-level invariants the test suite locks down:
 | `serializeEnvelope` produces exactly 112 bytes for any valid input | `api/src/pq/pqSigner.test.ts` |
 | `envelopeDigest` is `cSHAKE256(envelope, N="LUX_ACCOUNT_V1", S="LUX/WALLET/TX/V1", 48)` | same |
 | `WALLET_SCHEME_MLDSA65 == 0x42` matches Go-side `WalletSchemeMLDSA65` | same |
-| `CSHAKE_CUSTOMIZATION_*` matches `@luxfi/wallet` exports | same |
+| `CSHAKE_CUSTOMIZATION_*` matches `@luxdao/wallet` exports | same |
 | ECDSA signature `r || s || v` is byte-identical to legacy `gg18_sign_client` output | `mpc/__tests__/signers.test.ts` (per-scheme suite) |
 | FROST signature round-trip via `@noble/curves@2.2.0` `secp256k1_FROST` | same |
 | double-lattice layout: `u32be(len_pulsar) || pulsar || corona` | same |
 | Refusal symmetry on the on-chain gate (cases a-n) | `contracts/test/BridgeV2.test.ts` |
-| Profile / policy IDs match the canonical `@luxfi/pq-profile-ids` constants | `contracts/test/StrictPQProfileGate.test.ts` |
+| Profile / policy IDs match the canonical `@luxdao/pq-profile-ids` constants | `contracts/test/StrictPQProfileGate.test.ts` |
 
 ## 7. Non-goals (explicit)
 

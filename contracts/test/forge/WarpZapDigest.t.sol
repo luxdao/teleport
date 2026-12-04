@@ -4,7 +4,7 @@ pragma solidity ^0.8.20;
 import {WarpZapDigest} from "../../contracts/lib/WarpZapDigest.sol";
 
 /// Byte-equality oracle: every D below is the Go reference output from
-/// github.com/luxfi/warp/teleport/fixtures (the "sol_compatible_*" vectors).
+/// lux.network/warp/teleport/fixtures (the "sol_compatible_*" vectors).
 /// If Solidity computeD matches all of them, the on-chain digest is byte-
 /// identical to what the validator set signs.
 contract WarpZapDigestTest {

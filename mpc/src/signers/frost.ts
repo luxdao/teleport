@@ -6,8 +6,8 @@
  *   - Default: @noble/curves@^2.2 secp256k1_FROST in-process. Fast,
  *     no IPC. Used for the coordinator-mode single-host case.
  *   - Daemon: when cfg.transport is passed, routes keygen/sign/verify
- *     through luxfi/mpc's production daemon `mpcd`, which embeds the
- *     threshold dispatcher (luxfi/threshold/pkg/thresholdd). The
+ *     through lux.network/mpc's production daemon `mpcd`, which embeds the
+ *     threshold dispatcher (lux.network/threshold/pkg/thresholdd). The
  *     dispatcher consolidated on ZAP byte-passthrough (2026-06-04) —
  *     the prior HTTP+JSON+hex path was removed. The TS-side ZAP
  *     client is the open migration blocker, so cfg.transport is the

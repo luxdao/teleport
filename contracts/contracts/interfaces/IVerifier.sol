@@ -21,7 +21,7 @@ pragma solidity ^0.8.20;
 ///             gate documented in LLM.md.
 ///
 ///         The corresponding ProofPolicy IDs match the values used by
-///         `luxfi/node/quasar/contract.RefuseUnderStrictPQ`:
+///         `lux.network/node/quasar/contract.RefuseUnderStrictPQ`:
 ///
 ///           keccak256("ProofPolicyGroth16BN254")
 ///           keccak256("ProofPolicyPLONKBN254")

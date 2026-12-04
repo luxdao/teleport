@@ -1,4 +1,4 @@
-# TRUSTED-COMPUTING-BASE — luxfi/teleport
+# TRUSTED-COMPUTING-BASE — lux.network/teleport
 
 Inventory of every component whose correct operation is required for
 the Teleport bridge to provide its security guarantees. Reading this
@@ -44,17 +44,17 @@ security proof in its own repository; this table catalogues the
 The strict-PQ allow-list is exactly `{POLICY_STARK_FRI_SHA3_PQ,
 POLICY_MLDSA65_FIPS204}` — every other proof backend is refused at
 install time under `PROFILE_QUASAR_STRICT_PQ`. The constants live in
-`@luxfi/pq-profile-ids` (single source of truth).
+`@luxdao/pq-profile-ids` (single source of truth).
 
 ### 2.2 Off-chain (MPC bus) primitives
 
 | Primitive | Repo | File | Assumption |
 |---|---|---|---|
-| GG18 ECDSA threshold | `luxfi/multi-party-ecdsa` (legacy) | `mpc/src/signers/ecdsa.ts` (spawn) | EUF-CMA secp256k1 + simulation security for the threshold |
-| CGGMP21 ECDSA threshold | `luxfi/threshold/protocols/cmp` | `mpc/src/signers/cggmp21.ts` (JSON-RPC) | UC-secure under DLP + Paillier + RO |
-| FROST Schnorr (RFC 9591) | `@noble/curves@^2.2` (default) or `luxfi/threshold/protocols/frost` (daemon) | `mpc/src/signers/frost.ts` | EUF-CMA under DLP secp256k1 + ROM |
-| Pulsar M-LWE threshold | `luxfi/pulsar` | `mpc/src/signers/pulsar.ts` (JSON-RPC) | M-LWE + M-SIS + ROM (FIPS 204 ML-DSA-65 byte-equivalent output) |
-| Corona R-LWE threshold | `luxfi/corona` | `mpc/src/signers/corona.ts` (JSON-RPC) | R-LWE + ROM (built on the two-round Corona construction, eprint 2024/1113, with DKG2 + Pulsar-SHA3) |
+| GG18 ECDSA threshold | `lux.network/multi-party-ecdsa` (legacy) | `mpc/src/signers/ecdsa.ts` (spawn) | EUF-CMA secp256k1 + simulation security for the threshold |
+| CGGMP21 ECDSA threshold | `lux.network/threshold/protocols/cmp` | `mpc/src/signers/cggmp21.ts` (JSON-RPC) | UC-secure under DLP + Paillier + RO |
+| FROST Schnorr (RFC 9591) | `@noble/curves@^2.2` (default) or `lux.network/threshold/protocols/frost` (daemon) | `mpc/src/signers/frost.ts` | EUF-CMA under DLP secp256k1 + ROM |
+| Pulsar M-LWE threshold | `lux.network/pulsar` | `mpc/src/signers/pulsar.ts` (JSON-RPC) | M-LWE + M-SIS + ROM (FIPS 204 ML-DSA-65 byte-equivalent output) |
+| Corona R-LWE threshold | `lux.network/corona` | `mpc/src/signers/corona.ts` (JSON-RPC) | R-LWE + ROM (built on the two-round Corona construction, eprint 2024/1113, with DKG2 + Pulsar-SHA3) |
 | Double-lattice (Pulsar ⊕ Corona) | composition | `mpc/src/signers/doubleLattice.ts` | M-LWE ⊕ R-LWE — breakage of either alone does not forge |
 
 Default scheme under strict-PQ is **double-lattice** (belt-and-braces).
@@ -144,7 +144,7 @@ The bridge endpoint's security claim is:
   ∧ Strict-PQ gate refusal (P1–P6, proved here)
   ∧ Envelope verifier soundness (Warp 2.0)
       ⇐ ∧ BLS12-381 unforgeability + ML-DSA-65 unforgeability + Pulsar M-LWE
-        ⇐ Beam BLS impl + ML-DSA impl + luxfi/pulsar
+        ⇐ Beam BLS impl + ML-DSA impl + lux.network/pulsar
   ∧ Validator-set quorum honesty (LP-075, LP-110)
   ∧ M-Chain custody quorum honesty (LP-7330)
   ∧ Source-chain finality (per-asset min_confirmations)
@@ -198,7 +198,7 @@ Explicit non-TCB:
 | Destination-chain reorg | Standard "wait for finality" UX | Reorg longer than user's wait |
 | Replay across chains | `(sourceChainId, destChainId)` in `messageHash` | None — covered by P4 |
 | Replay within a chain | `usedMessages[messageHash]` | None — covered by P4 |
-| Cross-version v1 ↔ v2 reuse | `messageHash` identical across v1 / v2 → same `usedMessages` map | None — covered by `luxfi/warp/envelope.go` line 207-212 |
+| Cross-version v1 ↔ v2 reuse | `messageHash` identical across v1 / v2 → same `usedMessages` map | None — covered by `lux.network/warp/envelope.go` line 207-212 |
 | Spoofed verifier (`policyId` returns whitelist but `verify` returns true) | EXTCODEHASH allow-list (P5) | None — covered by P5 |
 | Frontend MITM | User-signed tx on the wallet side | Out of scope — frontend is non-TCB |
 | MPC daemon DoS | Rate limit + retries with backoff | Liveness only — bridge stops minting until MPC recovers |

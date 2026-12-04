@@ -2,7 +2,7 @@
 
 # Teleport — Lux Cross-Chain Bridge
 
-[![Open in Hanzo](https://hanzo.app/badges/open-in-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/luxfi/teleport&ref=main&action=open) [![Edit with Hanzo](https://hanzo.app/badges/edit-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/luxfi/teleport&ref=main&action=edit)
+[![Open in Hanzo](https://hanzo.app/badges/open-in-hanzo.svg)](https://hanzo.app/dev/open?repo=lux.network/teleport&ref=main&action=open) [![Edit with Hanzo](https://hanzo.app/badges/edit-with-hanzo.svg)](https://hanzo.app/dev/open?repo=lux.network/teleport&ref=main&action=edit)
 
 Teleport is the canonical cross-chain bridge for Lux Network. It
 moves assets between Lux primary chains (C-Chain, X-Chain, Z-Chain)
@@ -26,7 +26,7 @@ key management.
                               (LP-7330)
 ```
 
-The **Warp 2.0 envelope** (`github.com/luxfi/warp/envelope.go`,
+The **Warp 2.0 envelope** (`lux.network/warp/envelope.go`,
 `EnvelopeV2`, LP-021v2) carries three independently-verifiable
 attestations of the same `messageHash`:
 
@@ -38,7 +38,7 @@ attestations of the same `messageHash`:
 
 Pulsar is Lux's lattice threshold scheme, built on the two-round
 Corona construction (eprint 2024/1113), with DKG2 + Pulsar-SHA3, see
-`github.com/luxfi/pulsar`. Together with ML-DSA (FIPS 204) and ML-KEM
+`lux.network/pulsar`. Together with ML-DSA (FIPS 204) and ML-KEM
 (FIPS 203, used for transport), Warp 2.0 gives Teleport
 post-quantum agility: a break of any single primitive does not
 forge a claim. SLH-DSA (FIPS 205) is referenced in the broader Lux
@@ -123,17 +123,17 @@ Groth16 rollup of the cert set (LP-105 §"HorizonCertificate").
 
 | Topic | Source |
 |---|---|
-| Warp 2.0 protocol         | [`github.com/luxfi/warp`](https://github.com/luxfi/warp) |
-| Warp 2.0 envelope         | [`luxfi/warp/envelope.go`](https://github.com/luxfi/warp/blob/main/envelope.go) |
-| Pulsar lattice kernel     | [`github.com/luxfi/pulsar`](https://github.com/luxfi/pulsar) |
-| Bridge architecture spec  | [LP-6332](https://github.com/luxfi/lps/blob/main/LPs/lp-6332-teleport-bridge-architecture-unified-cross-chain-protocol.md) |
-| M-Chain (T-Chain) custody | [LP-7330](https://github.com/luxfi/lps/blob/main/LPs/lp-7330-t-chain-mpcvm-specification.md) |
-| BridgeVM (B-Chain)        | [LP-6331](https://github.com/luxfi/lps/blob/main/LPs/lp-6331-b-chain-bridgevm-specification.md) |
-| Quasar consensus          | [LP-110](https://github.com/luxfi/lps/blob/main/LPs/lp-0110-quasar-consensus.md) |
-| BLS aggregation (Beam)    | [LP-075](https://github.com/luxfi/lps/blob/main/LPs/lp-0075.md) / [LP-118](https://github.com/luxfi/lps/blob/main/LPs/lp-0118-warp-signature-aggregation-protocol.md) |
-| ML-DSA-65 (FIPS 204)      | [LP-070](https://github.com/luxfi/lps/blob/main/LPs/lp-0070-key-management-system.md) |
-| Pulsar (LP-073)           | [LP-073](https://github.com/luxfi/lps/blob/main/LPs/lp-0073.md) |
-| Lux Stack Lexicon         | [LP-105](https://github.com/luxfi/lps/blob/main/LPs/lp-0105.md) |
+| Warp 2.0 protocol         | [`lux.network/warp`](https://github.com/luxdao/warp) |
+| Warp 2.0 envelope         | [`lux.network/warp/envelope.go`](https://github.com/luxdao/warp/blob/main/envelope.go) |
+| Pulsar lattice kernel     | [`lux.network/pulsar`](https://github.com/luxdao/pulsar) |
+| Bridge architecture spec  | [LP-6332](https://github.com/luxdao/lps/blob/main/LPs/lp-6332-teleport-bridge-architecture-unified-cross-chain-protocol.md) |
+| M-Chain (T-Chain) custody | [LP-7330](https://github.com/luxdao/lps/blob/main/LPs/lp-7330-t-chain-mpcvm-specification.md) |
+| BridgeVM (B-Chain)        | [LP-6331](https://github.com/luxdao/lps/blob/main/LPs/lp-6331-b-chain-bridgevm-specification.md) |
+| Quasar consensus          | [LP-110](https://github.com/luxdao/lps/blob/main/LPs/lp-0110-quasar-consensus.md) |
+| BLS aggregation (Beam)    | [LP-075](https://github.com/luxdao/lps/blob/main/LPs/lp-0075.md) / [LP-118](https://github.com/luxdao/lps/blob/main/LPs/lp-0118-warp-signature-aggregation-protocol.md) |
+| ML-DSA-65 (FIPS 204)      | [LP-070](https://github.com/luxdao/lps/blob/main/LPs/lp-0070-key-management-system.md) |
+| Pulsar (LP-073)           | [LP-073](https://github.com/luxdao/lps/blob/main/LPs/lp-0073.md) |
+| Lux Stack Lexicon         | [LP-105](https://github.com/luxdao/lps/blob/main/LPs/lp-0105.md) |
 | Privacy layer (Z-Chain)   | [`CLAUDE.md`](./CLAUDE.md) §Privacy Layer |
 
 ## License

@@ -8,7 +8,7 @@
  *
  *   2. envelopeDigest matches a hand-recomputed cSHAKE-256 output
  *      built from the SAME byte layout + customization strings that
- *      `@luxfi/wallet/src/features/wallet/pq/pqAccount.ts` v1.0.11
+ *      `@luxdao/wallet/src/features/wallet/pq/pqAccount.ts` v1.0.11
  *      pins in its own KAT (`pqAccount.test.ts` `matches a hand-
  *      computed cSHAKE output`). This is the wire-compatibility KAT:
  *      a regression in either side's layout or strings is caught
@@ -62,17 +62,17 @@ const FIXED_ENVELOPE: SigningEnvelope = {
 };
 
 describe('pqSigner — pinned customization strings', () => {
-  it('CSHAKE_CUSTOMIZATION_TX matches @luxfi/wallet v1.0.11', () => {
+  it('CSHAKE_CUSTOMIZATION_TX matches @luxdao/wallet v1.0.11', () => {
     // Pin literal byte content. Any change here is wallet-wire-
     // incompatible and the wallet pkg test pins the same value.
     expect(CSHAKE_CUSTOMIZATION_TX).toBe('LUX/WALLET/TX/V1');
   });
 
-  it('CSHAKE_CUSTOMIZATION_ACCOUNT_ID matches @luxfi/wallet v1.0.11', () => {
+  it('CSHAKE_CUSTOMIZATION_ACCOUNT_ID matches @luxdao/wallet v1.0.11', () => {
     expect(CSHAKE_CUSTOMIZATION_ACCOUNT_ID).toBe('LUX/WALLET/ACCOUNT_ID/V1');
   });
 
-  it('ACCOUNT_ID_SIZE matches @luxfi/wallet v1.0.11', () => {
+  it('ACCOUNT_ID_SIZE matches @luxdao/wallet v1.0.11', () => {
     expect(ACCOUNT_ID_SIZE).toBe(48);
   });
 });

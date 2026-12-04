@@ -1,4 +1,4 @@
-# PATENTS — luxfi/teleport
+# PATENTS — lux.network/teleport
 
 ## Royalty-free patent grant
 
@@ -23,7 +23,7 @@ implementation of:
    - `BridgeV2.sol` (v2, Warp 2.0 envelope bridge)
    - `ERC20B.sol`, `LBTC.sol`, `LETH.sol`, `LUXD.sol`
    - `IBridgeToken.sol`, `Warp2VerifierStub.sol`
-   - `StrictPQProfileGate.sol` (re-exporting `@luxfi/pq-profile-ids`)
+   - `StrictPQProfileGate.sol` (re-exporting `@luxdao/pq-profile-ids`)
    - All interfaces in `contracts/contracts/interfaces/`
 
 3. The TypeScript services in `api/`, `mpc/`, and `app/`:
@@ -58,8 +58,8 @@ The grant does NOT cover patent claims on the underlying PQ
 primitives themselves. Those grants live in the respective primitive
 repositories:
 
-- Pulsar (M-LWE threshold ML-DSA-65): `luxfi/pulsar/PATENTS.md`
-- Corona (R-LWE): `luxfi/corona/PATENTS.md`
+- Pulsar (M-LWE threshold ML-DSA-65): `lux.network/pulsar/PATENTS.md`
+- Corona (R-LWE): `lux.network/corona/PATENTS.md`
 - FROST: upstream RFC 9591 — no Lux-controlled patents
 - CGGMP21: upstream paper — no Lux-controlled patents
 - ML-DSA-65 / FIPS 204: NIST-controlled standard, no Lux claims
@@ -95,6 +95,6 @@ This grant is made by Lux Industries Inc. Any successor entity inherits it.
 ## Version
 
 This grant text is current as of **2026-05-18** and applies to all
-revisions of `luxfi/teleport` published on or after that date, until
+revisions of `lux.network/teleport` published on or after that date, until
 superseded by a future `PATENTS.md` in a tagged release. Older
 revisions retain their original grant.

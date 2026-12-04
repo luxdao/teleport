@@ -1,8 +1,8 @@
 /**
  * Corona (R-LWE / Corona threshold) signer.
  *
- * Corona is wired through luxfi/mpc's production daemon `mpcd`, which
- * embeds the threshold dispatcher (luxfi/threshold/pkg/thresholdd) on
+ * Corona is wired through lux.network/mpc's production daemon `mpcd`, which
+ * embeds the threshold dispatcher (lux.network/threshold/pkg/thresholdd) on
  * its --threshold-listen port. The dispatcher consolidated on ZAP
  * byte-passthrough (2026-06-04) — the prior HTTP+JSON+hex path was
  * removed. The TS-side ZAP client is the open migration blocker.

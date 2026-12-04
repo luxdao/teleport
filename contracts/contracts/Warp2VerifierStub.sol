@@ -17,7 +17,7 @@ import "./interfaces/IWarp2Verifier.sol";
 ///                                     FIPS 204)
 ///           - Pulsar Pulse verify  → LP-2312 (Pulsar threshold
 ///                                     verifier precompile, calls
-///                                     into `github.com/luxfi/pulsar`
+///                                     into `lux.network/pulsar`
 ///                                     kernel)
 ///
 ///         On non-Lux destination chains the same envelope is
@@ -70,7 +70,7 @@ contract Warp2VerifierStub is IWarp2Verifier {
         //       require(_verifyPulse(env), "pulse");            // LP-2312 precompile
         //
         // The bytes layouts are documented in WARP2_BRIDGE.md §3
-        // and `github.com/luxfi/warp/envelope.go`.
+        // and `lux.network/warp/envelope.go`.
 
         // Stub: accept iff the messageHash has been pre-registered
         // and the envelope is structurally non-trivial.

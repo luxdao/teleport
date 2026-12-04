@@ -23,7 +23,7 @@
     "mongoose": "^8.0.3"
   },
   "optionalDependencies": {
-    "@luxfi/wallet": "^1.0.11"
+    "@luxdao/wallet": "^1.0.11"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

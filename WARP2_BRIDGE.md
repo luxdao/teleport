@@ -2,12 +2,12 @@
 
 > Status: Draft (spec + skeleton). Production deployment requires the
 > Lux EVM precompile suite (LP-2517 / LP-2311 / LP-2312) and the
-> luxfi/warp `EnvelopeV2` aggregator pipeline.
+> lux.network/warp `EnvelopeV2` aggregator pipeline.
 
 This document describes how the Teleport bridge is upgraded from an
 EIP-712 MPC-oracle authorisation model to a Lux **Warp 2.0** envelope
 authorisation model. The Warp 2.0 envelope is the canonical
-cross-chain attestation format defined in `github.com/luxfi/warp` and
+cross-chain attestation format defined in `lux.network/warp` and
 LP-105 §"Warp evolution".
 
 ## 1. Why Warp 2.0
@@ -19,7 +19,7 @@ signature from one of the bridge oracle keys (`Bridge.sol`,
 key set). A break of secp256k1 — by quantum advance, key compromise,
 or oracle takeover — is catastrophic.
 
-Warp 2.0 (LP-021v2, implemented in `github.com/luxfi/warp/envelope.go`)
+Warp 2.0 (LP-021v2, implemented in `lux.network/warp/envelope.go`)
 binds three independent attestations into a single envelope:
 
 | Lane | Primitive | Size | Function |
@@ -58,7 +58,7 @@ deployment).
 ```
 
 The full envelope wire format (RLP) is documented in
-`luxfi/warp/envelope.go` — `EnvelopeV2` carries the v1 `Message` (so
+`lux.network/warp/envelope.go` — `EnvelopeV2` carries the v1 `Message` (so
 the Beam fast path stays byte-equal to Warp 1.x), four
 transcript-binding fields (`SourceNebulaRoot`, `SourceKeyEraID`,
 `SourceGeneration`, `HashSuiteID`), and the two PQ-lane byte slices.
@@ -78,7 +78,7 @@ event so the validator set can reconstruct the canonical
 
 `messageHash` is `keccak256(abi.encode(sourceChainId, destChainId, asset, amount, recipient, nonce))`
 and is also the `EnvelopeV2.ID()` returned by
-`luxfi/warp.EnvelopeV2.ID()` (the v1 `UnsignedMessage` ID is preserved
+`lux.network/warp.EnvelopeV2.ID()` (the v1 `UnsignedMessage` ID is preserved
 across v1/v2 envelopes — see `envelope.go` line 207-212).
 
 ### 3.2 Validator-set signing (off-chain)
@@ -91,7 +91,7 @@ The Lux validator set runs three concurrent attestation pipelines:
    signature; the set is concatenated into `EnvelopeV2.MLDSACertSet`.
 3. **Pulsar Pulse** — the Pulsar (built on the two-round Corona
    construction, eprint 2024/1113) lattice threshold
-   kernel (`luxfi/pulsar`) produces a single Pulse over the canonical
+   kernel (`lux.network/pulsar`) produces a single Pulse over the canonical
    transcript built by `pulsar.BuildSigningBytes` (see
    `warp/README.md` §"Pulse path").
 
@@ -180,10 +180,10 @@ Groth16 proof bundling per LP-105 §"HorizonCertificate").
 
 ## 7. References
 
-- `github.com/luxfi/warp` — Warp 1.x + 2.0 protocol implementation
-- `github.com/luxfi/warp/envelope.go` — `EnvelopeV2` wire format
-- `github.com/luxfi/warp/pulsar` — Pulse path (Pulsar threshold)
-- `github.com/luxfi/pulsar` — Pulsar lattice kernel
+- `lux.network/warp` — Warp 1.x + 2.0 protocol implementation
+- `lux.network/warp/envelope.go` — `EnvelopeV2` wire format
+- `lux.network/warp/pulsar` — Pulse path (Pulsar threshold)
+- `lux.network/pulsar` — Pulsar lattice kernel
 - LP-021v2 — Warp 2.0 hybrid envelope (vocabulary in LP-105)
 - LP-070 — ML-DSA-65 (FIPS 204) signatures
 - LP-073 — Pulsar lattice threshold kernel

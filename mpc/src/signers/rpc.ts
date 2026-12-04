@@ -2,7 +2,7 @@
  * Threshold-signer transport surface.
  *
  * Status: ZAP-only on the Go side as of 2026-06-04 (HTTP+JSON+hex was
- * removed from luxfi/threshold/pkg/thresholdd). The TS-side migration
+ * removed from lux.network/threshold/pkg/thresholdd). The TS-side migration
  * to a ZAP wire client is the OPEN BLOCKER — no published JS ZAP
  * client exists yet, and authoring one from scratch (QUIC, FNV-1a
  * procedure opcodes, multi-message correlation, mTLS handshake) is
@@ -56,7 +56,7 @@ export class RpcClient {
     if ((transport as { kind: string }).kind !== 'inproc') {
       throw new Error(
         'rpc: only inproc transport is supported. The HTTP+JSON+hex ' +
-          'transport was removed when luxfi/threshold/pkg/thresholdd ' +
+          'transport was removed when lux.network/threshold/pkg/thresholdd ' +
           'consolidated on ZAP byte-passthrough (2026-06-04). The TS-side ' +
           'ZAP client is the open blocker — wire it before deploying.',
       );
@@ -102,7 +102,7 @@ export function defaultMpcdTransport(): RpcTransport {
   throw new Error(
     'rpc: no default transport. The HTTP transport was removed ' +
       '(2026-06-04). Wire a ZAP JS client to the dispatcher and pass ' +
-      'it explicitly via the signer config. See luxfi/threshold/pkg/' +
+      'it explicitly via the signer config. See lux.network/threshold/pkg/' +
       'thresholdd/zap_schema.go for the wire shape.',
   );
 }

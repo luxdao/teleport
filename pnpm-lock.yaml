@@ -349,10 +349,10 @@ importers:
 
   contracts:
     dependencies:
-      '@luxfi/p3q-evm':
+      '@luxdao/p3q-evm':
         specifier: file:../../p3q-evm
         version: file:../p3q-evm
-      '@luxfi/pq-profile-ids':
+      '@luxdao/pq-profile-ids':
         specifier: file:../../pq-profile-ids/solidity
         version: file:../pq-profile-ids/solidity
       '@openzeppelin/contracts':
@@ -428,7 +428,7 @@ importers:
 
   mpc:
     dependencies:
-      '@luxfi/pq-profile-ids-ts':
+      '@luxdao/pq-profile-ids-ts':
         specifier: file:../../pq-profile-ids/ts
         version: file:../pq-profile-ids/ts
       '@noble/curves':
@@ -18006,17 +18006,17 @@ packages:
 
   file:../p3q-evm:
     resolution: {directory: ../p3q-evm, type: directory}
-    name: '@luxfi/p3q-evm'
+    name: '@luxdao/p3q-evm'
     dev: false
 
   file:../pq-profile-ids/solidity:
     resolution: {directory: ../pq-profile-ids/solidity, type: directory}
-    name: '@luxfi/pq-profile-ids'
+    name: '@luxdao/pq-profile-ids'
     dev: false
 
   file:../pq-profile-ids/ts:
     resolution: {directory: ../pq-profile-ids/ts, type: directory}
-    name: '@luxfi/pq-profile-ids-ts'
+    name: '@luxdao/pq-profile-ids-ts'
     dependencies:
       '@noble/hashes': 1.8.0
     dev: false

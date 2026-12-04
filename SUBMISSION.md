@@ -1,6 +1,6 @@
-# Submission — luxfi/teleport (Tier A bridge)
+# Submission — lux.network/teleport (Tier A bridge)
 
-This document is the cover sheet for `luxfi/teleport`, the Lux
+This document is the cover sheet for `lux.network/teleport`, the Lux
 cross-chain bridge that authorises destination-chain mints / vault
 releases via Lux **Warp 2.0** envelopes and custodies external assets
 via **M-Chain** (T-Chain ThresholdVM, LP-7330). It is written for
@@ -11,10 +11,10 @@ The `teleport` repository is the **single canonical home** for the
 bridge endpoint contracts, the API oracle service, and the MPC client
 that talks to `mpcd` (the M-Chain custody daemon). Pulsar / Corona /
 CGGMP21 / FROST primitives themselves live in their own repositories
-(`luxfi/pulsar`, `luxfi/corona`, `luxfi/threshold`); this repository
+(`lux.network/pulsar`, `lux.network/corona`, `lux.network/threshold`); this repository
 consumes them as JSON-RPC clients through `mpcd`, and as on-chain
-verifier interfaces through `@luxfi/p3q-evm` and
-`@luxfi/pq-profile-ids`.
+verifier interfaces through `@luxdao/p3q-evm` and
+`@luxdao/pq-profile-ids`.
 
 The repository is **active** (not frozen). The Warp 2.0 envelope path
 (`BridgeV2.sol`) is shipped alongside the v1 EIP-712 oracle path
@@ -37,12 +37,12 @@ maturity stamps and submission tracks; this submission is the
 | Submission name | **Teleport** (Lux cross-chain bridge endpoint) |
 | Submitting organisation | Lux Industries, Inc. |
 | Scope | Bridge endpoint contracts (`BridgeV2`, `Bridge`), API oracle service, MPC client to `mpcd` |
-| Out of scope | Pulsar / Corona / CGGMP21 / FROST primitives (live in `luxfi/pulsar`, `luxfi/corona`, `luxfi/threshold`); M-Chain ThresholdVM (LP-7330); Warp 2.0 envelope aggregator (`luxfi/warp`) |
+| Out of scope | Pulsar / Corona / CGGMP21 / FROST primitives (live in `lux.network/pulsar`, `lux.network/corona`, `lux.network/threshold`); M-Chain ThresholdVM (LP-7330); Warp 2.0 envelope aggregator (`lux.network/warp`) |
 | Surfaces | Solidity 0.8.20 contracts; TypeScript Node.js services (api/, mpc/) |
-| Repository | <https://github.com/luxfi/teleport> |
+| Repository | <https://github.com/luxdao/teleport> |
 | License | MIT (code) — see `LICENSE`; OSS Apache-2.0 third-party deps |
 | Patent posture | **Royalty-free grant** for the bridge surface — see `PATENTS.md`. Underlying PQ primitives (Pulsar M-LWE, Corona R-LWE) carry their own grants in their respective repositories. |
-| Strict-PQ gate | `StrictPQProfileGate.sol` library + `OnlyStrictPQ` modifier from `@luxfi/pq-profile-ids/src/OnlyStrictPQ.sol` — single canonical refusal point shared with quasar / consensus side |
+| Strict-PQ gate | `StrictPQProfileGate.sol` library + `OnlyStrictPQ` modifier from `@luxdao/pq-profile-ids/src/OnlyStrictPQ.sol` — single canonical refusal point shared with quasar / consensus side |
 | Profile resolution | `LUX_PROFILE` env var (one of `quasar-strict-pq` / `classical-compat` / `hybrid`); fail-closed (no implicit default) |
 | MPC schemes | Six on the threshold-signer bus: `ecdsa` (GG18), `cggmp21`, `frost`, `pulsar`, `corona`, `double-lattice` — all routed through one `ThresholdSigner` interface and selected via `MPC_SCHEME` env var with profile-symmetric refusal |
 
@@ -93,10 +93,10 @@ authorisation that lives entirely within the Lux trust boundary.
 
 The clean separation is encoded in the architecture:
 
-- **External-chain custody key**: held by M-Chain (`luxfi/mpc/mpcd`),
+- **External-chain custody key**: held by M-Chain (`lux.network/mpc/mpcd`),
   using the target chain's native primitive. Teleport never holds
   these keys; it only sees authorised signatures.
-- **Intra-Lux authorisation envelope**: Warp 2.0 (`luxfi/warp`),
+- **Intra-Lux authorisation envelope**: Warp 2.0 (`lux.network/warp`),
   carrying three independently-verifiable attestations
   (Beam BLS-12-381, ML-DSA-65 cert set, Pulsar Pulse). A break of any
   single primitive does not forge a claim.
@@ -111,7 +111,7 @@ The bridge endpoint makes two narrow claims, both stateless:
    refuse if and only if `StrictPQProfileGate.refuseUnderStrictPQ(p, V)`
    would revert. Equivalent: both entrypoints route through the same
    canonical refusal function (`OnlyStrictPQ.refuseUnderStrictPQ` from
-   `@luxfi/pq-profile-ids`). Decomplected: the verifier verifies, the
+   `@luxdao/pq-profile-ids`). Decomplected: the verifier verifies, the
    gate decides admissibility.
 
 2. **MPC-side profile coherence.** For any `LUX_PROFILE` value, the
@@ -138,17 +138,17 @@ a versioned dependency:
 
 | Component | Repository | Consumed as |
 |---|---|---|
-| Strict-PQ profile IDs (Solidity) | `luxfi/pq-profile-ids/solidity` | npm `@luxfi/pq-profile-ids` (local file:) |
-| Strict-PQ profile IDs (TS)       | `luxfi/pq-profile-ids/ts`       | npm `@luxfi/pq-profile-ids-ts` (local file:) |
-| P3Q audit-gated verifier         | `luxfi/p3q-evm`                 | npm `@luxfi/p3q-evm` (local file:) |
-| Warp 2.0 envelope aggregator     | `luxfi/warp`                    | Go binary (off-chain) + ABI ref |
-| Pulsar threshold M-LWE           | `luxfi/pulsar`                  | JSON-RPC client via `mpcd` |
-| Corona threshold R-LWE           | `luxfi/corona`                  | JSON-RPC client via `mpcd` |
-| Threshold dispatcher             | `luxfi/threshold/pkg/thresholdd`| Embedded in `mpcd` |
-| M-Chain custody daemon           | `luxfi/mpc/mpcd`                | JSON-RPC over loopback (`MPCD_URL`) |
+| Strict-PQ profile IDs (Solidity) | `lux.network/pq-profile-ids/solidity` | npm `@luxdao/pq-profile-ids` (local file:) |
+| Strict-PQ profile IDs (TS)       | `lux.network/pq-profile-ids/ts`       | npm `@luxdao/pq-profile-ids-ts` (local file:) |
+| P3Q audit-gated verifier         | `lux.network/p3q-evm`                 | npm `@luxdao/p3q-evm` (local file:) |
+| Warp 2.0 envelope aggregator     | `lux.network/warp`                    | Go binary (off-chain) + ABI ref |
+| Pulsar threshold M-LWE           | `lux.network/pulsar`                  | JSON-RPC client via `mpcd` |
+| Corona threshold R-LWE           | `lux.network/corona`                  | JSON-RPC client via `mpcd` |
+| Threshold dispatcher             | `lux.network/threshold/pkg/thresholdd`| Embedded in `mpcd` |
+| M-Chain custody daemon           | `lux.network/mpc/mpcd`                | JSON-RPC over loopback (`MPCD_URL`) |
 
 The single source of truth for **profile / policy IDs** is
-`@luxfi/pq-profile-ids` — both the Solidity constants and the
+`@luxdao/pq-profile-ids` — both the Solidity constants and the
 TypeScript constants are imported from this package, so the on-chain
 gate and the off-chain resolver cannot drift.
 

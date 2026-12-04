@@ -3,7 +3,7 @@
  *
  * Asserts the byte-level invariants that the on-the-wire format of
  * the PQ ML-DSA-65 envelope path matches what would be produced by
- * `@luxfi/wallet`'s `signTx` flow for the same envelope bytes. The
+ * `@luxdao/wallet`'s `signTx` flow for the same envelope bytes. The
  * KAT in `pqSigner.test.ts` covers the digest; this file extends
  * coverage to:
  *
@@ -64,14 +64,14 @@ describe('oracle attestation parity — wallet wire format pins', () => {
   });
 
   // The customization string MUST be 'LUX/WALLET/TX/V1' (16 ASCII bytes).
-  // The Go side uses the same string in `github.com/luxfi/sdk/wallet/account`.
+  // The Go side uses the same string in `lux.network/sdk/wallet/account`.
   it('CSHAKE_CUSTOMIZATION_TX is the canonical LUX_WALLET_TX_V1 string', () => {
     expect(CSHAKE_CUSTOMIZATION_TX).toBe('LUX/WALLET/TX/V1');
     expect(Buffer.byteLength(CSHAKE_CUSTOMIZATION_TX, 'utf8')).toBe(16);
   });
 
   // 48-byte digest size is fixed by the wallet pkg.
-  it('ACCOUNT_ID_SIZE is 48 (matches @luxfi/wallet)', () => {
+  it('ACCOUNT_ID_SIZE is 48 (matches @luxdao/wallet)', () => {
     expect(ACCOUNT_ID_SIZE).toBe(48);
   });
 });

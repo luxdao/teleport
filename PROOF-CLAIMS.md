@@ -1,4 +1,4 @@
-# PROOF-CLAIMS — luxfi/teleport
+# PROOF-CLAIMS — lux.network/teleport
 
 Honest scope of what this submission proves. The bridge endpoint
 contracts (`Bridge.sol`, `BridgeV2.sol`, `StrictPQProfileGate.sol`)
@@ -84,7 +84,7 @@ once: the second call with the same `env.messageHash` reverts with
 
 **Why this matters.** Standard cross-chain replay protection. The
 canonical envelope ID is identical across Warp v1 and v2 (per
-`luxfi/warp/envelope.go` line 207-212), so the same `usedMessages`
+`lux.network/warp/envelope.go` line 207-212), so the same `usedMessages`
 map catches cross-version reuse.
 
 **Realization.** Implicit in the test suite (any second-call test
@@ -146,8 +146,8 @@ respective primitives' repositories:
 
 | Primitive | Repo | Proof location |
 |---|---|---|
-| Pulsar M-LWE threshold | `luxfi/pulsar`   | `PROOF-CLAIMS.md`, EasyCrypt + Lean bridge + Jasmin |
-| Corona R-LWE threshold | `luxfi/corona`  | `docs/mptc/` + `SPEC.md` |
+| Pulsar M-LWE threshold | `lux.network/pulsar`   | `PROOF-CLAIMS.md`, EasyCrypt + Lean bridge + Jasmin |
+| Corona R-LWE threshold | `lux.network/corona`  | `docs/mptc/` + `SPEC.md` |
 | FROST                  | upstream RFC 9591| RFC + reference implementations |
 | CGGMP21                | upstream paper   | "UC Non-Interactive, Proactive, Threshold ECDSA with Identifiable Aborts" (CCS 2020) |
 | BLS12-381              | upstream IETF    | RFC 9380 (hash-to-curve), draft-irtf-cfrg-bls-signature |
@@ -216,7 +216,7 @@ The Solidity surface is not subject to a constant-time guarantee — EVM
 operations are charged per opcode but secret-dependent branches still
 leak via gas. The **off-chain** primitives (Pulsar / Corona / FROST /
 CGGMP21 via `mpcd`) carry their own constant-time evidence in their
-own repositories (`luxfi/pulsar/CRYPTOGRAPHER-SIGN-OFF.md` §"dudect"
+own repositories (`lux.network/pulsar/CRYPTOGRAPHER-SIGN-OFF.md` §"dudect"
 etc.). The bridge endpoint inherits whatever the primitive provides;
 it does not add side-channel guarantees of its own.
 
@@ -248,7 +248,7 @@ it is identical between the two entrypoints (modulo the slot it
 queries — `activeVerifier` for `claim`, `p3qVerifier` for
 `claimWithProof`). This is realized by both entrypoints calling the
 same canonical helper (`OnlyStrictPQ.refuseUnderStrictPQ` from
-`@luxfi/pq-profile-ids`).
+`@luxdao/pq-profile-ids`).
 
 **Why this is the load-bearing property.** Suppose an attacker
 compromises `ADMIN_ROLE` and tries to install a Groth16 verifier
@@ -292,7 +292,7 @@ Additional NEW tests in this Tier A pass (see `contracts/test/` and
 |---|---|
 | `bridge_e2e_test.ts`              | Full cross-chain bridge flow under PQ-default profile (LUX_PROFILE=quasar-strict-pq) |
 | `custody_mpc_e2e_test.ts`         | MPC ceremony round-trip across all six schemes with profile gating |
-| `oracle_attestation_e2e_test.ts`  | EIP-712 / ML-DSA-65 envelope signing parity vs `@luxfi/wallet` KAT |
+| `oracle_attestation_e2e_test.ts`  | EIP-712 / ML-DSA-65 envelope signing parity vs `@luxdao/wallet` KAT |
 | `signature_fuzz_test.ts`          | Fuzz: envelope serializer, double-lattice splitter, hex / u32be / u64be helpers |
 | `profile_negative_test.ts`        | Classical-default attempts blocked under strict-PQ |
 

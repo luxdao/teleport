@@ -6,7 +6,7 @@
  *   1. Resolve scheme from LUX_PROFILE.
  *   2. Construct signer via getSigner().
  *   3. (Where possible) run keygenInit -> sign -> verify round-trip.
- *   4. Verify policyId matches the canonical @luxfi/pq-profile-ids-ts
+ *   4. Verify policyId matches the canonical @luxdao/pq-profile-ids-ts
  *      constants — this is the byte-level invariant shared with the
  *      on-chain StrictPQProfileGate.
  *
@@ -41,7 +41,7 @@ import {
   SCHEME_PULSAR_M_LWE,
   SCHEME_CORONA_R_LWE,
   SCHEME_DOUBLE_LATTICE,
-} from '@luxfi/pq-profile-ids-ts';
+} from '@luxdao/pq-profile-ids-ts';
 
 // ─── Lattice daemon mock (shared across pulsar/corona/double-lattice) ───
 function makeLatticeMock(scheme: 'pulsar' | 'corona'): {
@@ -108,10 +108,10 @@ function makeCggmp21Mock(): { transport: RpcTransport; calls: RpcRequest[] } {
 
 const m32 = (b: number) => new Uint8Array(32).fill(b);
 
-describe('e2e custody MPC bus — policyId matches canonical @luxfi/pq-profile-ids-ts', () => {
+describe('e2e custody MPC bus — policyId matches canonical @luxdao/pq-profile-ids-ts', () => {
   // Single source of truth check: every policyId returned by the
   // signer must match the same canonical constant the on-chain gate
-  // imports from @luxfi/pq-profile-ids. A drift between the two sides
+  // imports from @luxdao/pq-profile-ids. A drift between the two sides
   // is the kind of bug that "passes tests locally but breaks in prod"
   // — this test is the latch.
   const expectedMap: Record<SchemeName, string> = {
